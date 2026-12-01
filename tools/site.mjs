@@ -12,5 +12,5 @@ for (const g of games) {
   mkdirSync(join(site, g), { recursive: true });
   copyFileSync(join(root, 'games', g, 'dist/index.html'), join(site, g, 'index.html'));
 }
-for (const f of ['index.html', '_headers', 'robots.txt']) copyFileSync(join(root, 'hub', f), join(site, f));
+for (const f of ['index.html', '_headers', 'robots.txt', 'icon.svg', 'icon-32.png', 'icon-180.png', 'icon-192.png', 'icon-512.png', 'manifest.webmanifest']) copyFileSync(join(root, 'hub', f), join(site, f));
 console.log('site/ 준비됨:', ['(게임 고르기)', ...games].join(', '));
