@@ -78,12 +78,12 @@ games/<name>/
   tools/         automated test bots and screenshot scripts
 hub/           the game menu (language picker)
 tools/         build.mjs (bundle), site.mjs (deploy bundle)
-docs/          how to make a new game, notes on the techniques used (in Korean)
+docs/          how to make a new game, notes on the techniques used
 ```
 
-## Further reading (Korean)
-- [Making a new game](docs/새게임_만들기.md)
-- [Techniques used](docs/기법_정리.md)
+## Further reading
+- [Making a new game](docs/new-game.md)
+- [Techniques used](docs/techniques.md)
 
 ## Test URL parameters
 `?start` start immediately · `?s=560` start at that distance (buggy, board) · `?sec=3&back=-30` start 30 m into section 3 (bike, kayak, wingsuit) · `?seed=7` fixed layout · `?wx=1` weather mode · `?auto` autopilot (wingsuit, kayak) · `?noadapt` disable automatic quality scaling
