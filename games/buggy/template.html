@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>진흙 질주 — 오프로드 버기</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #2a2218; color: #fff; font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; -webkit-user-select: none; user-select: none; touch-action: none; }
+  #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #pad { position: fixed; inset: 0; }
+  .hud { position: fixed; pointer-events: none; text-shadow: 0 1px 6px rgba(10,20,40,.6); opacity: 0; transition: opacity .4s; }
+  body.run .hud { opacity: 1; }
+  #fx { position: fixed; inset: 0; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, rgba(245,248,255,.55) 0%, rgba(245,248,255,1) 75%); }
+  .bars { position: fixed; left: 0; right: 0; height: 0; background: #000; pointer-events: none; transition: height .35s; z-index: 3; } #barT { top: 0; } #barB { bottom: 0; }
+  body.slow .bars { height: 9vh; }
+  #hint { left: 50%; bottom: 12vh; transform: translateX(-50%); font-size: 15px; font-weight: 700; letter-spacing: .5px; opacity: 0 !important; transition: opacity .3s; z-index: 4; white-space: nowrap; }
+  body.run.slow #hint { opacity: .95 !important; }
+  #stat { left: 16px; top: 12px; }
+  #stat b { font-size: 40px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -1px; line-height: 1; }
+  #stat small { font-size: 14px; font-weight: 700; margin-left: 4px; opacity: .9; }
+  #stat div { font-size: 13px; opacity: .95; margin-top: 5px; font-variant-numeric: tabular-nums; }
+  #prog { left: 50%; top: 16px; transform: translateX(-50%); width: min(34vw, 260px); height: 6px; border-radius: 3px; background: rgba(255,255,255,.28); }
+  #prog i { display: block; height: 100%; width: 0; border-radius: 3px; background: linear-gradient(90deg, #8fd0ff, #ffd27a); }
+  #warn { left: 50%; top: 20%; transform: translateX(-50%); font-size: 22px; font-weight: 800; padding: 8px 18px; border-radius: 12px; background: rgba(200,40,30,.82); opacity: 0 !important; white-space: nowrap; text-shadow: none; }
+  body.run #warn.on { opacity: 1 !important; animation: blink .7s ease-in-out infinite; } #warn.hot { background: rgba(255,30,20,.95); }
+  @keyframes blink { 50% { transform: translateX(-50%) scale(1.06); } }
+  #toast { left: 50%; top: 32%; transform: translateX(-50%); font-size: 24px; font-weight: 800; opacity: 0 !important; white-space: nowrap; z-index: 4; }
+  #toast.show { animation: pop 1.3s ease-out; } #toast.hot { color: #ffc24a; } #toast.cool { color: #a9d0ff; }
+  @keyframes pop { 0% { opacity: 0; transform: translate(-50%, 10px) scale(.9); } 12% { opacity: 1; transform: translate(-50%, 0) scale(1.08); } 22% { transform: translate(-50%, 0) scale(1); } 75% { opacity: 1; } 100% { opacity: 0; } }
+  body.run #toast.show { opacity: 1; }
+  .btn { position: fixed; width: 82px; height: 82px; border-radius: 50%; border: 2px solid rgba(255,255,255,.6); background: rgba(20,30,50,.36); color: #fff; font: inherit; font-size: 15px; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity .4s, transform .08s, background .12s; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); touch-action: none; z-index: 4; }
+  .btn small { display: block; font-size: 10px; font-weight: 600; opacity: .85; margin-top: 2px; }
+  body.run .btn { opacity: 1; pointer-events: auto; }
+  body.over .btn, body.over #stat, body.over #prog, body.over #warn { opacity: 0 !important; pointer-events: none; }
+  .btn.on { transform: scale(.9); background: rgba(255,255,255,.8); color: #1c2530; }
+  #boost { right: 22px; bottom: 26px; background: rgba(240,110,40,.5); }
+  #brake { right: 122px; bottom: 16px; width: 68px; height: 68px; font-size: 13px; background: rgba(60,70,90,.5); }
+  #nitro { right: 16px; top: 54px; width: 110px; height: 7px; border-radius: 4px; background: rgba(255,255,255,.25); overflow: hidden; }
+  #nitro i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, #ffb13a, #ff5a2a); } #nitro.on i { background: #fff; }
+  #splat { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 2; }
+  body.run #wx { display: none; } #opts button.on { background: rgba(255,255,255,.9); color: #1c2530; border-color: #fff; font-weight: 700; }
+  #splat i { position: absolute; border-radius: 50% 50% 48% 52% / 42% 42% 58% 58%; background: radial-gradient(ellipse at 38% 30%, rgba(255,255,255,.55) 0%, rgba(210,225,235,.16) 38%, rgba(160,180,195,.22) 70%, rgba(255,255,255,.4) 100%); box-shadow: 0 1px 2px rgba(0,0,0,.18); animation: dropA 2s ease-in forwards; }
+  @keyframes dropA { 0% { opacity: 0; transform: scale(.3); } 6% { opacity: .9; transform: scale(1); } 45% { opacity: .85; transform: translateY(2px); } 100% { opacity: 0; transform: translateY(var(--dy)) scale(.8, 1.3); } }
+  #splat svg { position: absolute; overflow: visible; will-change: transform, opacity; animation: splatA 3s ease-in forwards; transform-origin: 50% 40%; }
+  #splat .dr { transform-box: fill-box; transform-origin: 50% 0; animation: dripA 2s cubic-bezier(.3,0,.6,1) both; }
+  @keyframes splatA { 0% { opacity: 0; transform: scale(.35); } 3% { opacity: 1; transform: scale(1.06); } 7% { transform: scale(1); } 60% { opacity: .95; } 100% { opacity: 0; transform: translateY(26px) scale(1, 1.06); } }
+  @keyframes dripA { 0% { transform: scaleY(.05); } 100% { transform: scaleY(1); } }
+  body.over #nitro { opacity: 0 !important; }
+  #title { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 0 20px 6vh; box-sizing: border-box; text-align: center; background: linear-gradient(to top, rgba(14,22,38,.78), rgba(14,22,38,0) 66%); transition: opacity .6s; cursor: pointer; }
+  body.run #title { opacity: 0; pointer-events: none; }
+  #title h1 { margin: 0; font-size: clamp(34px, 8vw, 64px); font-weight: 800; letter-spacing: -1.5px; text-shadow: 0 2px 18px rgba(0,10,30,.5); }
+  #title p { margin: 8px 0 0; font-size: 14px; opacity: .95; text-shadow: 0 1px 8px rgba(0,10,30,.6); line-height: 1.6; }
+  #title .keys { display: inline-grid; grid-template-columns: auto auto; gap: 2px 14px; text-align: left; margin-top: 10px; font-size: 13px; }
+  #title .keys b { color: #ffd27a; font-weight: 700; }
+  #title .row2 { display: flex; gap: 10px; align-items: center; margin-top: 16px; flex-wrap: wrap; justify-content: center; }
+  #title .go, #over .go { font: inherit; font-size: 17px; font-weight: 700; padding: 12px 26px; border-radius: 999px; background: #f0672f; color: #fff; border: 0; box-shadow: 0 6px 24px rgba(240,103,47,.45); }
+  #over .go { margin-top: 16px; }
+  #title .go { animation: breathe 1.8s ease-in-out infinite; } @keyframes breathe { 50% { transform: scale(1.05); } }
+  #kind { font: inherit; font-size: 15px; font-weight: 700; padding: 11px 18px; border-radius: 999px; color: #fff; background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.55); }
+  #over { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(14,22,38,.5); opacity: 0; pointer-events: none; transition: opacity .35s; cursor: pointer; z-index: 6; }
+  body.over #over { opacity: 1; pointer-events: auto; }
+  #over .card { width: min(84vw, 330px); padding: 18px 22px 20px; border-radius: 18px; background: rgba(20,28,44,.86); border: 1px solid rgba(255,255,255,.16); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); text-align: center; }
+  #over h2 { margin: 0 0 4px; font-size: 24px; font-weight: 800; letter-spacing: -.5px; } body.fin #over h2 { color: #ffd27a; }
+  #over .big { font-size: 44px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -1px; margin: 2px 0 8px; }
+  #over .row { display: flex; justify-content: space-between; align-items: baseline; padding: 6px 0; border-top: 1px solid rgba(255,255,255,.12); font-size: 14px; }
+  #over .row b { font-size: 17px; font-variant-numeric: tabular-nums; }
+  #over .new { margin: 8px 0 0; font-weight: 800; color: #ffb35c; } #over .best { margin: 6px 0 0; font-size: 13px; opacity: .8; }
+  #opts { position: fixed; right: 12px; top: 12px; z-index: 7; display: flex; gap: 8px; } #opts button, #home { font: inherit; font-size: 13px; color: #fff; background: rgba(20,28,44,.42); border: 1px solid rgba(255,255,255,.28); border-radius: 999px; padding: 8px 13px; text-decoration: none; }
+  body.run:not(.over) #home, body.run:not(.over) #fs { display: none !important; }
+  @media (max-width: 600px) { #prog { top: 78px; } }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="fx"></div>
+<div id="pad"></div>
+<div class="bars" id="barT"></div><div class="bars" id="barB"></div>
+<div id="stat" class="hud"><b id="spd">0</b><small>km/h</small><div><span id="sc">0</span>점 · <span id="sec">출발</span></div></div>
+<div id="prog" class="hud"><i id="bar"></i></div>
+<div id="toast" class="hud"></div>
+<svg width="0" height="0" style="position:absolute"><defs><filter id="goo" x="-30%" y="-30%" width="160%" height="170%" color-interpolation-filters="sRGB">
+  <feTurbulence type="fractalNoise" baseFrequency=".09" numOctaves="2" seed="4" result="n"/>
+  <feDisplacementMap in="SourceGraphic" in2="n" scale="7" xChannelSelector="R" yChannelSelector="G" result="d"/>
+  <feGaussianBlur in="d" stdDeviation="1.6" result="b"/>
+  <feColorMatrix in="b" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 14 -5"/>
+</filter></defs></svg>
+<div id="splat"></div>
+<div id="nitro" class="hud"><i id="nit"></i></div>
+<button id="brake" class="btn">제동</button>
+<button id="boost" class="btn">부스트</button>
+<div id="title">
+  <h1>진흙 질주</h1>
+  <p>진흙을 튀기며 늪을 가르고, 바위를 타 넘고, 절벽 능선을 달린다 — 뒤집히거나 떨어지면 끝</p>
+  <div class="keys" id="keys"></div>
+  <div class="row2"><button class="go">탭해서 출발</button></div>
+</div>
+<div id="over"><div class="card">
+  <h2 id="oT">차가 뒤집혔다</h2><div class="big" id="oSc">0</div>
+  <div class="row"><span>달린 거리</span><b id="oD">0 km</b></div>
+  <div class="row"><span>걸린 시간</span><b id="oTm">0:00</b></div>
+  <div class="row"><span>최고 속도</span><b id="oV">0</b></div>
+  <div class="row"><span>점프</span><b id="oTr">0번</b></div>
+  <div class="row"><span>부스트</span><b id="oBs">0점</b></div>
+  <p id="oN" class="new">새 기록!</p><p id="oB" class="best"></p>
+  <button class="go">다시 달리기</button>
+</div></div>
+<div id="opts"><a id="home" href="../" style="display:none">‹ 게임 선택</a><button id="wx">비 오는 날</button><button id="fs">전체화면</button><button id="snd">소리 켬</button></div>
+<script>
+  (function () { var t = matchMedia('(pointer:coarse)').matches, rows = t
+    ? [['끌기', '좌우 방향'], ['부스트', '달린 만큼 점수 · 점프 2배 — 대신 잘 뒤집힌다'], ['제동', '큰 바위·낭떠러지 앞에서']]
+    : [['← →', '방향'], ['Space / ↑', '부스트: 달린 만큼 점수 · 점프 2배 — 대신 잘 뒤집힌다'], ['↓', '제동']];
+    document.getElementById('keys').innerHTML = rows.map(function (r) { return '<b>' + r[0] + '</b><span>' + r[1] + '</span>'; }).join(''); })();
+</script>
+<script>
+  // 게임 선택 화면이 있는 곳(neonprecinct.com)에서는 넘어지거나 완주하면 다시 시작 대신 게임 고르기로 돌아간다
+  if (/neonprecinct\.com$/.test(location.hostname)) (function () {
+    document.getElementById("home").style.display = "";
+    var over = document.getElementById("over"), shown = 0, go = function (e) { if (!document.body.classList.contains("over")) return; if (e.target && e.target.closest && e.target.closest("#opts")) return; e.preventDefault(); e.stopImmediatePropagation(); if (Date.now() - shown > 600) location.href = "../"; };
+    addEventListener("pointerdown", go, true); addEventListener("click", go, true);
+    addEventListener("keydown", function (e) { if (e.code === "Space" || e.code === "Enter") go(e); }, true);
+    new MutationObserver(function () { if (!document.body.classList.contains("over")) shown = 0; else if (!shown) shown = Date.now(); if (document.body.classList.contains("over")) setTimeout(function () { var b = over.querySelector(".go"); if (b) b.textContent = "게임 고르기"; }, 0); }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  })();
+</script>
+<script>
+  // 전체화면 단추: 지원하지 않는 브라우저(아이폰 사파리 등)에서는 숨긴다
+  (function () {
+    var b = document.getElementById("fs"), el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (!req || !(document.fullscreenEnabled || document.webkitFullscreenEnabled)) { b.style.display = "none"; return; }
+    var on = function () { return document.fullscreenElement || document.webkitFullscreenElement; };
+    b.addEventListener("click", function () { if (on()) (document.exitFullscreen || document.webkitExitFullscreen).call(document); else { var p = req.call(el); if (p && p.catch) p.catch(function () {}); } });
+    var upd = function () { b.textContent = on() ? "전체화면 끄기" : "전체화면"; };
+    document.addEventListener("fullscreenchange", upd); document.addEventListener("webkitfullscreenchange", upd);
+  })();
+</script>
+<script>/*__CODE__*/</script>
+</body>
+</html>

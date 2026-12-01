@@ -1,0 +1,22 @@
+// 캡처: node tools/shot.mjs "s=700&kind=ski" 3 shots/a.png 1100 620   (s 지점에서 자동 주행으로 t초 뒤. BOT=0 이면 손 놓고)
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+const require = createRequire('/opt/npm-tools/node_modules/');
+const { chromium } = require('playwright');
+import { BOT } from './botfn.mjs';
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const [q = '', sec = '3', out = 'shots/a.png', w = '1100', h = '620'] = process.argv.slice(2);
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'] });
+const p = await b.newPage({ viewport: { width: +w, height: +h }, hasTouch: !!process.env.TOUCH, isMobile: !!process.env.TOUCH });
+const errs = []; p.on('pageerror', (e) => errs.push('PAGEERR ' + e.message)); p.on('console', (m) => { if ((m.type() === 'error' || m.type() === 'warning') && !/AudioContext|ReadPixels/.test(m.text())) errs.push(m.text()); });
+await p.goto(pathToFileURL(join(root, 'dist/index.html')).href + '?' + q);
+await p.waitForFunction(() => window.__board, null, { timeout: 90000 });
+await p.addScriptTag({ content: BOT });
+if (process.env.CLEAN) await p.addStyleTag({ content: '.hud,.btn,#opts,#title{display:none!important}' });
+const res = await p.evaluate(([sec, q, bot, spin, tk]) => { const M = window.__board, G = M.G; window.__freeze = true; const title = /title/.test(q);
+  if (!title) { M.start(); if (/weave/.test(q)) { M.G.v = 21; M.input.auto = (G) => ({ steer: Math.max(-1, Math.min(1, Math.sin(G.time * 1.9) * 1.6)), jump: false, tuck: false }); } else if (bot) M.input.auto = window.__bot(M, spin, tk === '' ? {} : tk === 'into' ? { tuck: false, into: true } : { tuck: tk === '1' }); } const log = [];
+  for (let t = 0; t < sec; t += 1 / 60) { M.step(1 / 60); if (G.mode !== 'run' && !title && log.length < 1) log.push(G.cause + '@' + Math.round(G.s)); } M.kit.render();
+  return { mode: G.mode, s: Math.round(G.s), v: Math.round(G.v * 3.6), air: G.air, slow: +G.slow.toFixed(2), time: +G.time.toFixed(1), score: Math.round(G.score), danger: +G.danger.toFixed(2), log }; }, [+sec, q, process.env.BOT !== '0', +(process.env.SPIN || 0), process.env.TUCK || '']);
+await p.waitForTimeout(900); await p.screenshot({ path: join(root, out) });
+console.log(JSON.stringify(res), errs.slice(0, 8).join('\n')); await b.close();

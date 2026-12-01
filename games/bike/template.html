@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>능선 다운힐 — 산악 바이크 데모</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #1a1410; color: #fff; font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; -webkit-user-select: none; user-select: none; touch-action: none; }
+  #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #pad { position: fixed; inset: 0; }
+  .hud { position: fixed; pointer-events: none; text-shadow: 0 1px 6px rgba(0,0,0,.55); opacity: 0; transition: opacity .5s; }
+  body.run .hud { opacity: 1; }
+  #stat { left: 16px; top: 14px; }
+  #stat b { font-size: 44px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -1px; line-height: 1; }
+  #stat small { font-size: 13px; opacity: .85; margin-left: 4px; }
+  #stat div { font-size: 13px; opacity: .9; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  #opts { position: fixed; right: 12px; top: 12px; display: flex; gap: 8px; }
+  #opts button { font: inherit; font-size: 13px; color: #fff; background: rgba(20,16,12,.42); border: 1px solid rgba(255,255,255,.28); border-radius: 999px; padding: 8px 13px; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+  .btn { position: fixed; width: 84px; height: 84px; border-radius: 50%; border: 2px solid rgba(255,255,255,.55); background: rgba(20,16,12,.30); color: #fff; font: inherit; font-size: 15px; font-weight: 700; opacity: 0; pointer-events: none; transition: opacity .5s, transform .08s, background .08s; backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); touch-action: none; }
+  body.run .btn { opacity: 1; pointer-events: auto; }
+  .btn.on { transform: scale(.92); background: rgba(255,170,90,.55); }
+  #jump { right: 22px; bottom: 26px; }
+  #brake { right: 122px; bottom: 16px; width: 68px; height: 68px; font-size: 13px; }
+  #toast { left: 50%; top: 22%; transform: translateX(-50%); font-size: 22px; font-weight: 800; opacity: 0 !important; white-space: nowrap; }
+  #toast.show { animation: pop 1.6s ease-out; }
+  @keyframes pop { 0% { opacity: 0; transform: translate(-50%, 10px); } 12% { opacity: 1; transform: translate(-50%, 0); } 75% { opacity: 1; } 100% { opacity: 0; } }
+  body.run #toast.show { opacity: 1; }
+  #title { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 0 20px 9vh; box-sizing: border-box; text-align: center; background: linear-gradient(to top, rgba(18,12,8,.62), rgba(18,12,8,0) 55%); transition: opacity .6s; cursor: pointer; }
+  body.run #title { opacity: 0; pointer-events: none; }
+  #title h1 { margin: 0; font-size: clamp(34px, 8vw, 64px); font-weight: 800; letter-spacing: -1.5px; text-shadow: 0 2px 18px rgba(0,0,0,.5); }
+  #title p { margin: 8px 0 0; font-size: 15px; opacity: .92; text-shadow: 0 1px 8px rgba(0,0,0,.6); line-height: 1.55; }
+  #title .go { margin-top: 18px; font-size: 17px; font-weight: 700; padding: 12px 26px; border-radius: 999px; background: #f0672f; color: #fff; border: 0; box-shadow: 0 6px 24px rgba(240,103,47,.45); animation: breathe 1.8s ease-in-out infinite; }
+  @keyframes breathe { 50% { transform: scale(1.05); } }
+  #over { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: rgba(18,12,8,.5); opacity: 0; pointer-events: none; transition: opacity .35s; cursor: pointer; }
+  body.over #over { opacity: 1; pointer-events: auto; }
+  body.over .btn, body.over #stat { opacity: 0; pointer-events: none; }
+  #over .card { width: min(84vw, 330px); padding: 20px 22px 22px; border-radius: 18px; background: rgba(28,20,14,.82); border: 1px solid rgba(255,255,255,.16); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); text-align: center; }
+  #over h2 { margin: 0 0 12px; font-size: 26px; font-weight: 800; letter-spacing: -.5px; }
+  #over .row { display: flex; justify-content: space-between; align-items: baseline; padding: 7px 0; border-top: 1px solid rgba(255,255,255,.12); font-size: 15px; }
+  #over .row b { font-size: 20px; font-variant-numeric: tabular-nums; }
+  #over .new { margin: 10px 0 0; font-weight: 800; color: #ffb35c; }
+  #over .best { margin: 8px 0 14px; font-size: 13px; opacity: .8; font-variant-numeric: tabular-nums; }
+  #prog { left: 50%; top: 16px; transform: translateX(-50%); width: min(34vw, 260px); height: 6px; border-radius: 3px; background: rgba(255,255,255,.22); }
+  #prog i { display: block; height: 100%; width: 0; border-radius: 3px; background: linear-gradient(90deg, #ffd27a, #f0672f); }
+  #prog b { position: absolute; right: -8px; top: -5px; width: 10px; height: 14px; border-left: 2px solid #fff; }
+  #prog b::after { content: ''; position: absolute; left: 0; top: 0; width: 9px; height: 7px; background: repeating-conic-gradient(#fff 0 25%, #222 0 50%) 0 0 / 4.5px 3.5px; }
+  @media (max-width: 600px) { #prog { top: auto; bottom: 120px; } }
+  body.fin #over h2 { color: #ffd27a; }
+  body.over #prog { opacity: 0; }
+  body.run #time { display: none; }
+  #over .go { font: inherit; font-size: 16px; font-weight: 700; padding: 11px 24px; border-radius: 999px; background: #f0672f; color: #fff; border: 0; }
+  @media (hover: hover) and (pointer: fine) { .btn { display: none; } }
+  #opts { z-index: 5; display: flex; gap: 8px; } #home { font-size: 13px; color: #fff; background: rgba(20,16,12,.42); border: 1px solid rgba(255,255,255,.28); border-radius: 999px; padding: 8px 13px; text-decoration: none; backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); } body.run:not(.over) #home { display: none !important; }
+  #opts button.on { background: rgba(255,255,255,.9); color: #1c2530; border-color: #fff; font-weight: 700; } body.run #wx { display: none; }
+  body.run:not(.over) #fs { display: none; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="pad"></div>
+<div id="stat" class="hud"><b id="spd">0</b><small>km/h</small><div>거리 <span id="dist">0.00</span> / <span id="goal">10</span> km · <span id="tm">0:00</span> · 구간 <span id="lv">0</span>/15 · 최장 점프 <span id="air">–</span></div></div>
+<div id="prog" class="hud"><i></i><b></b></div>
+<div id="toast" class="hud"></div>
+<button id="brake" class="btn">브레이크</button>
+<button id="jump" class="btn">점프</button>
+<div id="title">
+  <h1>능선 다운힐</h1>
+  <p>한낮의 능선에서 출발해 밤이 내린 산 아래 호숫가 마을까지<br><span id="how"></span></p>
+  <button class="go">탭해서 출발</button>
+</div>
+<div id="over">
+  <div class="card">
+    <h2 id="oT">넘어졌다</h2>
+    <div class="row"><span>달린 거리</span><b id="oD">0.00 km</b></div>
+    <div class="row"><span>통과한 구간</span><b id="oS">0개</b></div>
+    <div class="row"><span>최대 점프</span><b id="oA">–</b></div>
+    <div class="row"><span>걸린 시간</span><b id="oTm">0:00</b></div>
+    <p id="oN" class="new">새 기록!</p>
+    <p id="oB" class="best"></p>
+    <button class="go">처음부터 다시</button>
+  </div>
+</div>
+<div id="opts"><a id="home" href="../" style="display:none">‹ 게임 선택</a><button id="wx">눈 오는 날</button><button id="time">노을 무렵</button><button id="fs">전체화면</button><button id="snd">소리 켬</button></div>
+<script>
+  document.getElementById('how').textContent = matchMedia('(pointer:coarse)').matches
+    ? '화면을 좌우로 끌어 방향 · 점프는 길게 눌렀다 떼면 높이 뜁니다'
+    : '← → 방향 · Space 점프(길게 눌렀다 떼기) · ↓ 브레이크 · T 시간대';
+</script>
+<script>
+  // 게임 선택 화면이 있는 곳(neonprecinct.com)에서는 넘어지거나 완주하면 다시 시작 대신 게임 고르기로 돌아간다
+  if (/neonprecinct\.com$/.test(location.hostname)) (function () {
+    document.getElementById("home").style.display = "";
+    var over = document.getElementById("over"), shown = 0, go = function (e) { if (!document.body.classList.contains("over")) return; if (e.target && e.target.closest && e.target.closest("#opts")) return; e.preventDefault(); e.stopImmediatePropagation(); if (Date.now() - shown > 600) location.href = "../"; };
+    addEventListener("pointerdown", go, true); addEventListener("click", go, true);
+    addEventListener("keydown", function (e) { if (e.code === "Space" || e.code === "Enter") go(e); }, true);
+    new MutationObserver(function () { if (!document.body.classList.contains("over")) shown = 0; else if (!shown) shown = Date.now(); if (document.body.classList.contains("over")) setTimeout(function () { var b = over.querySelector(".go"); if (b) b.textContent = "게임 고르기"; }, 0); }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+  })();
+</script>
+<script>
+  // 전체화면 단추: 지원하지 않는 브라우저(아이폰 사파리 등)에서는 숨긴다
+  (function () {
+    var b = document.getElementById("fs"), el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (!req || !(document.fullscreenEnabled || document.webkitFullscreenEnabled)) { b.style.display = "none"; return; }
+    var on = function () { return document.fullscreenElement || document.webkitFullscreenElement; };
+    b.addEventListener("click", function () { if (on()) (document.exitFullscreen || document.webkitExitFullscreen).call(document); else { var p = req.call(el); if (p && p.catch) p.catch(function () {}); } });
+    var upd = function () { b.textContent = on() ? "전체화면 끄기" : "전체화면"; };
+    document.addEventListener("fullscreenchange", upd); document.addEventListener("webkitfullscreenchange", upd);
+  })();
+</script>
+<script>/*__CODE__*/</script>
+</body>
+</html>

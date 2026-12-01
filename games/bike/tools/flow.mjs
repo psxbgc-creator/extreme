@@ -1,0 +1,21 @@
+// 한 판 흐름: 제목(자동 주행 되돌이) → 출발 → 손 놓고 달리다 죽음 → 결과 → 다시 시작
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+const require = createRequire('/opt/npm-tools/node_modules/');
+const { chromium } = require('playwright');
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'] });
+const p = await b.newPage({ viewport: { width: 640, height: 360 } });
+const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+await p.goto(pathToFileURL(join(root, 'dist/index.html')).href + '?noadapt');
+await p.waitForFunction(() => window.__mtb, null, { timeout: 60000 });
+const res = await p.evaluate(() => { const M = window.__mtb, G = M.G, D = 1 / 60, o = {}; let mx = 0;
+  for (let i = 0; i < 60 * 150; i++) { M.step(D); mx = Math.max(mx, -G.z); } o.title = { mode: G.mode, maxS: +mx.toFixed(0) };
+  M.start(); o.start = { mode: G.mode, s: +(-G.z).toFixed(0) };
+  let straight = 0; for (let i = 0; i < 60 * 400 && G.mode === 'run'; i++) { M.step(D); straight = Math.max(straight, Math.abs(G.x - M.cx(-G.z))); } o.offTrail = +straight.toFixed(1); o.run1 = { mode: G.mode, cause: G.cause, s: +(-G.z).toFixed(0), sec: G.sec };
+  for (let i = 0; i < 120; i++) M.step(D); o.over = document.body.classList.contains('over'); o.dist = document.getElementById('oD').textContent;
+  const t0 = performance.now(); M.restart(); o.restartMs = +(performance.now() - t0).toFixed(0); o.after = { mode: G.mode, s: +(-G.z).toFixed(0), over: document.body.classList.contains('over'), sec: G.sec, y: +(G.y - M.height(G.x, G.z)).toFixed(2) };
+  for (let i = 0; i < 60 * 30 && G.mode === 'run'; i++) M.step(D); o.run2 = { mode: G.mode, s: +(-G.z).toFixed(0) };
+  return o; });
+console.log(JSON.stringify(res), errs.join('\n')); await b.close();
