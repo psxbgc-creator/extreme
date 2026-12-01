@@ -1,10 +1,10 @@
-# 다른 사람의 코드에서 온 부분
+# Code from other projects
 
 ## Cold Smoke
 
-`engine/sdf.js` (거리 함수 기본 도형과, 그것을 메시로 바꾸는 표면 그물 알고리즘)는 Cold Smoke 의 `src/06_sdfmesh.js` 를 바탕으로 한다. 그 밖에 잡음 함수 한 줄(`games/bike/src/path.js`)과 두 마디 관절 계산식 한 줄(`engine/body.js` 의 `joint`, `games/bike/src/bike.js`)이 같다.
+`engine/sdf.js` (the distance-function primitives and the surface-nets algorithm that turns them into meshes) is based on Cold Smoke's `src/06_sdfmesh.js`. In addition, one line of noise function (`games/bike/src/path.js`) and one line of two-bone joint math (`joint` in `engine/body.js`, and `games/bike/src/bike.js`) are the same.
 
-이 프로젝트의 전체 구상(그림·모델 파일 없이 코드만으로 만드는 내리막 게임)도 Cold Smoke 에서 출발했다.
+The overall idea of this project (downhill games made from code alone, without image or model files) also started from Cold Smoke.
 
 ```
 MIT License
@@ -32,4 +32,4 @@ SOFTWARE.
 
 ## three.js
 
-렌더링에 three.js (MIT, https://threejs.org) 를 쓴다. 빌드하면 게임 HTML 안에 함께 묶인다.
+Rendering uses three.js (MIT, https://threejs.org). It is bundled into each game's HTML at build time.

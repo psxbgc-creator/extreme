@@ -1,101 +1,103 @@
-# extreme — 코드만으로 만드는 익스트림 게임
+# extreme — extreme sports games made from code alone
 
-three.js 로 만든 익스트림 게임 다섯 개와, 그 다섯이 같이 쓰는 뼈대.
-그림·3D 모델·소리 파일이 하나도 없다. 하늘, 땅, 나무, 사람, 탈것, 물, 진흙, 깃발, 눈과 비, 소리까지 전부 코드로 만들고, 게임 하나가 HTML 한 파일(약 650KB, 전송할 때는 압축돼 약 180KB)로 묶인다.
+English · [한국어](README.ko.md)
 
-해 보기: https://extreme.neonprecinct.com
+Five extreme sports games built with three.js, plus the shared engine they run on.
+There are no image, 3D model or sound files. The sky, terrain, trees, people, vehicles, water, mud, flags, snow, rain and every sound are generated in code, and each game ships as a single HTML file (about 650 KB, about 180 KB compressed over the wire).
 
-| 게임 | 폴더 | 한 줄 |
+Play: https://extreme.neonprecinct.com
+
+| Game | Folder | In one line |
 |---|---|---|
-| 설산 질주 | `games/board` | 스노보드·스키. 기문 활강, 나무 숲, 큰 도약대(공중에서 카메라가 한 바퀴 돈다), 옆에서 밀려오는 산사태 |
-| 급류 카약 | `games/kayak` | 여울·폭포·소용돌이를 지나 호숫가 마을까지 |
-| 새벽 활강 | `games/wing` | 윙슈트로 땅에 아슬아슬하게 붙어 날고, 낙하산으로 결승 문 앞에 내려앉는다 |
-| 진흙 질주 | `games/buggy` | 오프로드 버기. 진흙 늪, 타 넘는 바위, 절벽 능선, 끊긴 길 점프. 뒤집히거나 떨어지면 끝. 비 오는 날 모드 |
-| 능선 다운힐 | `games/bike` | 산악자전거로 능선을 내려가며 개울을 뛰어넘고 통나무길·징검돌을 건넌다 |
-| 눈썰매 | `games/starter` | 가장 작은 예제. 새 게임은 이걸 복사해서 시작한다 |
+| Powder Rush | `games/board` | Snowboard or ski. Gate slalom, tree runs, big kickers (the camera orbits you in mid-air), and an avalanche sweeping in from the side |
+| Whitewater Kayak | `games/kayak` | Rapids, waterfalls and whirlpools down to a lakeside village |
+| Dawn Glide | `games/wing` | Wingsuit flying just above the ground, then a parachute landing in front of the finish gate |
+| Mud Rush | `games/buggy` | Off-road buggy. Mud bogs, rocks to crawl over, a cliff ridge, a broken-road jump. Flip or fall and it's over. Rainy-day mode |
+| Ridge Downhill | `games/bike` | Mountain bike down a ridge, jumping creeks and crossing log bridges and stepping stones |
+| Sled | `games/starter` | The smallest example. Copy it to start a new game |
 
-게임 고르기 화면(`hub/`)에서 한국어·영어·일본어를 고를 수 있고, 고른 언어는 다섯 게임 안의 글자에도 그대로 적용된다. 처음에는 브라우저 언어를 따른다(한국어·일본어가 아니면 영어).
+The game menu (`hub/`) lets you pick Korean, English or Japanese, and the choice carries into all five games. On first visit it follows the browser language (English unless the browser is Korean or Japanese).
 
-## 왜 만들었나
-이런 가벼운 3D 게임을 처음 만들려면 보통 게임 엔진을 배우고, 모델을 만들거나 사야 하고, 그걸 불러와 맞추는 일부터 해야 한다.
-여기서는 그 단계를 건너뛴다. 에디터 하나와 브라우저만 있으면 되고, 고치면 바로 보인다. AI 에게 "이 구간을 더 어렵게", "진흙이 더 리얼하게 튀게" 같은 말로 시키기에도 좋다 — 전부 글자(코드)라서다.
+## Why
+Making even a small 3D game usually starts with learning an engine, making or buying models, and importing and fitting them.
+This skips all of that. You need an editor and a browser, and every change shows up immediately. It also works well with AI: "make this section harder" or "make the mud splash more realistically" are easy to ask for, because everything is text.
 
-## 들어 있는 것
-**사람** — 다섯 게임이 한 몸을 같이 쓴다(`engine/body.js`). 거리 함수로 빚은 한 덩어리 몸에 뼈 22개를 넣어, 게임마다 자세만 준다. 고글·마스크를 쓴 헬멧 머리, 쥐어지는 손가락, 옷 주름과 천 결.
-- 보드·스키: 오리발 자세(앞발 15°, 뒷발 9°), 꺾는 쪽으로 눕고, 웅크리고, 공중에서 판을 잡는다
-- 자전거: 손잡이를 쥐고, 꺾는 안쪽 무릎이 열리고, 공중에서 웅크린다
-- 카약: 구명조끼를 입고 노를 쥔 채 몸통을 틀어 젓는다
-- 버기: 앉아서 운전대를 돌리고, 쏠리는 쪽으로 기울고, 충격에 들썩인다
-- 윙슈트만 예외: 날개와 몸이 한 덩어리라 따로 빚었다
+## What's inside
+**People** — all the games share one body (`engine/body.js`). A single body sculpted from distance functions is skinned with 22 bones; each game only supplies the pose. A helmet with goggles and a face mask, fingers that grip, cloth folds and weave.
+- Snowboard/ski: duck stance (front foot 15°, back foot 9°), leaning into turns, tucking, grabbing the board in the air
+- Bike: hands on the grips, inside knee opening in turns, crouching in the air
+- Kayak: life vest, hands on the paddle, torso rotating with each stroke
+- Buggy: seated, turning the wheel, leaning with the load, bouncing on impacts
+- Wingsuit is the exception: wings and body are one sculpted piece
 
-**탈것의 움직임**
-- 버기는 네 바퀴가 저마다 땅을 밟는 스프링이다. 한쪽 바퀴만 바위에 올라가면 기울고, 빠르면 뜨고, 옆으로 쏠리는 힘이 크면 뒤집힌다. 넘어가는 순간 반대로 급히 꺾으면 버틴다.
-- 타 넘는 바위는 높이 함수에 들어 있어서 보이는 모양과 밟는 모양이 같다.
-- 나무·바위에 부딪히면 겉면 밖으로 밀려난 뒤 튕겨 넘어진다(속으로 파고들지 않는다).
+**Vehicle motion**
+- The buggy has four independent spring wheels that each read the ground. Put one wheel on a rock and the car tilts; go fast and it leaves the ground; corner too hard and it rolls. Steer sharply the other way at the moment it tips and you can save it.
+- Crawlable rocks are part of the height function, so what you see is exactly what you drive on.
+- Hitting a tree or rock pushes you back outside its surface and knocks you over, instead of sinking into it.
 
-**튀는 것**
-- 흙먼지·눈보라·물보라: 부드러운 뭉치 알갱이
-- 진흙·흙덩이: 날아가는 방향으로 길게 늘어지고 꼬리가 끊기는 방울
-- 화면에 튀는 진흙·흙탕물 자국과 맺혔다 흘러내리는 빗방울(HTML/SVG)
-- 바큇자국, 판 자국, 착지 충격, 산사태(눈덩이 수백 개 + 눈안개)
+**Things that fly**
+- Dust, snow spray and water spray: soft, ragged puffs
+- Mud and clods: drops that stretch along their direction of travel, with broken tails
+- Mud and muddy-water splats on the screen, and raindrops that bead and run down (HTML/SVG)
+- Tire tracks, board tracks, landing impacts, and the avalanche (hundreds of snow chunks plus snow mist)
 
-**카메라** — 보드의 큰 점프에서는 시간이 느려지며 카메라가 한 바퀴 돈다. 보드 웅크리기, 윙슈트 부스트·급강하 때는 돌리 줌이 걸린다(사람 크기는 그대로, 주변만 넓게 펼쳐지고 가장자리가 어안처럼 휜다).
+**Camera** — on big snowboard jumps time slows and the camera circles the rider. Tucking on the board, and boosting or diving in the wingsuit, trigger a dolly zoom: the rider stays the same size while the surroundings stretch wide and the edges bow like a fisheye lens.
 
-**날씨와 시간** — 진행하면서 낮 → 노을 → 밤으로 바뀐다. 눈 오는 날·비 오는 날 모드. 버기의 비 오는 날은 땅이 젖어 어두워지고, 하늘이 비치는 웅덩이에 빗방울 동심원이 번지며, 실제로 더 미끄럽다.
+**Weather and time of day** — runs move from day to sunset to night. Snow and rain modes. In the buggy's rain mode the ground darkens, puddles reflect the sky with raindrop ripples, and the car really does slide more.
 
-**그 밖에** — 소리는 전부 합성(엔진·바람·물·자갈·진흙·비). 느린 기기에서는 해상도를 단계로 낮춘다. 폰은 끌기와 단추, PC는 키보드.
+**Also** — all sound is synthesized (engine, wind, water, gravel, mud, rain). Slow devices step the resolution down automatically. Touch drag and buttons on phones, keyboard on desktop.
 
-## 시작
+## Getting started
 ```
 npm install
-npm run build              # games/ 안의 모든 게임을 만든다
-node tools/build.mjs buggy # 하나만
+npm run build              # build every game in games/
+node tools/build.mjs buggy # just one
 ```
-만들어진 `games/<이름>/dist/index.html` 을 브라우저로 열면 된다. 서버가 필요 없다.
+Open the resulting `games/<name>/dist/index.html` in a browser. No server needed.
 
 ```
-npm run site               # site/ 에 게임 고르기 화면 + 다섯 게임을 모은다 → 통째로 정적 호스팅에 올린다
-```
-
-## 폴더
-```
-engine/        다섯 게임이 같이 쓰는 뼈대
-  scenery.js     하늘·해·안개·그림자·후처리, 시간대와 날씨 프리셋, 모든 재질이 거치는 lit()
-  sdf.js         거리 함수로 형체를 빚어 메시로 바꾸기(사람·탈것)
-  body.js        같이 쓰는 사람 몸: 빚기 → 뼈 붙이기 → 자세 주기, 헬멧 머리
-  props.js       나무·바위·풀 형체
-  materials.js   나무·바위 재질
-  extras.js      물, 통나무, 표지판, 등불
-  finish.js      도착 지점: 날리는 깃발, 결승 현수막, 색종이
-  weather.js     눈발, 빗줄기
-  i18n.js        화면 글자를 고른 언어로 바꾸기(영어·일본어 사전 포함)
-games/<이름>/
-  src/main.js    진행: 조작, 물리, 카메라, 화면 글자, 소리
-  src/...        코스(땅·구간·장애물)와 탈것
-  template.html  화면 틀. 만들 때 코드가 여기에 끼워진다
-  tools/         자동 시험(봇)과 화면 캡처
-hub/           게임 고르기 화면(언어 선택)
-tools/         build.mjs(묶기), site.mjs(올릴 묶음)
-docs/          새 게임 만드는 법, 쓰인 기법 정리
+npm run site               # gather the menu + five games into site/ → upload it to any static host
 ```
 
-## 더 읽기
-- [새 게임 만드는 법](docs/새게임_만들기.md)
-- [쓰인 기법 정리](docs/기법_정리.md)
+## Layout
+```
+engine/        the shared engine
+  scenery.js     sky, sun, fog, shadows, post-processing, time-of-day and weather presets, lit() for all materials, setLens() dolly zoom
+  sdf.js         sculpt shapes with distance functions and turn them into meshes (people, vehicles)
+  body.js        the shared human body: sculpt → skin → pose, plus the helmet head
+  props.js       tree, rock and grass shapes
+  materials.js   tree and rock materials
+  extras.js      water, logs, signs, lanterns
+  finish.js      finish area: waving flags, finish banner, confetti
+  weather.js     snowfall, rain
+  i18n.js        translate on-screen text into the chosen language (English and Japanese dictionaries)
+games/<name>/
+  src/main.js    gameplay: controls, physics, camera, on-screen text, sound
+  src/...        the course (terrain, sections, obstacles) and the vehicle
+  template.html  the page shell; the built code is injected here
+  tools/         automated test bots and screenshot scripts
+hub/           the game menu (language picker)
+tools/         build.mjs (bundle), site.mjs (deploy bundle)
+docs/          how to make a new game, notes on the techniques used (in Korean)
+```
 
-## 시험용 주소 뒤에 붙이는 것
-`?start` 바로 출발 · `?s=560` 그 거리에서 시작(버기·보드) · `?sec=3&back=-30` 3번 구간 30m 안쪽에서 시작(자전거·카약·윙슈트) · `?seed=7` 같은 배치 · `?wx=1` 날씨 모드 · `?auto` 자동 조종(윙슈트·카약) · `?noadapt` 화질 자동 조절 끔
+## Further reading (Korean)
+- [Making a new game](docs/새게임_만들기.md)
+- [Techniques used](docs/기법_정리.md)
 
-## 알아 둘 것
-- 폰에서의 속도와 손맛은 기기마다 다르다. 느리면 해상도를 스스로 낮추지만(`govern`), 여러 기기에서 충분히 검증된 것은 아니다.
-- 자전거·카약·윙슈트의 코스 파일 안에 나무·바위 재질이 아직 따로 들어 있다(`engine/materials.js` 로 합치는 일이 남았다).
-- 자동 시험 도구는 playwright 와 크롬 경로가 처음 만든 환경 기준으로 적혀 있다(`/opt/npm-tools`, `/usr/bin/google-chrome`). 자기 환경에 맞게 고쳐야 돈다.
-- 셰이더(GLSL) 부분은 한 줄이 길다. 자바스크립트는 정리 도구로 풀어 썼지만 셰이더 문자열은 그대로다.
+## Test URL parameters
+`?start` start immediately · `?s=560` start at that distance (buggy, board) · `?sec=3&back=-30` start 30 m into section 3 (bike, kayak, wingsuit) · `?seed=7` fixed layout · `?wx=1` weather mode · `?auto` autopilot (wingsuit, kayak) · `?noadapt` disable automatic quality scaling
 
-## 출발점
-구상과 `engine/sdf.js` 는 [Cold Smoke](https://github.com/huiskylabs/cold-smoke)(MIT)에서 출발했다. 자세한 것은 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
-같은 만든이가 코드만으로 게임을 만드는 일반 도구 모음(code-only-game-kit)도 공개하고 있으니 함께 보면 좋다. 이 저장소는 그중 "three.js(WebGL)로 만드는 익스트림 게임"에 좁혀서, 한 게임이 끝까지 완성되는 과정을 보여 주는 쪽이다.
+## Good to know
+- Speed and feel on phones vary by device. The games lower their resolution when they run slow (`govern`), but this hasn't been verified across many devices.
+- The bike, kayak and wingsuit course files still carry their own tree and rock materials (merging them into `engine/materials.js` is still to do).
+- The test bots point at the playwright and Chrome paths of the original environment (`/opt/npm-tools`, `/usr/bin/google-chrome`). Adjust them for your setup.
+- Shader (GLSL) strings have long lines. The JavaScript is formatted; the shader strings are left as written.
 
-## 라이선스
+## Origins
+The idea and `engine/sdf.js` started from [Cold Smoke](https://github.com/huiskylabs/cold-smoke) (MIT). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for details.
+The same author also publishes code-only-game-kit, a general toolkit for making games from code alone. This repository narrows that down to extreme sports games in three.js (WebGL) and shows each game taken all the way to finished.
 
-MIT — [LICENSE](LICENSE) 참고. 다른 프로젝트에서 가져온 부분은 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)에 적었습니다.
+## License
+
+MIT — see [LICENSE](LICENSE). Code taken from other projects is listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

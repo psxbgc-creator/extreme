@@ -3,7 +3,7 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "three.js 로 코드만으로 만드는 익스트림 게임의 뼈대와 예제(스노보드·카약·윙슈트·버기·산악자전거)",
+  "description": "Five extreme sports games (snowboard, kayak, wingsuit, buggy, mountain bike) and a shared engine, made from code alone with three.js",
   "scripts": {
     "build": "node tools/build.mjs",
     "site": "node tools/build.mjs bike wing kayak board buggy && node tools/site.mjs"
