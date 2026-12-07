@@ -2,7 +2,7 @@
 
 English · [한국어](README.ko.md)
 
-Five extreme sports games built with three.js, plus the shared engine they run on.
+Six extreme sports games built with three.js, plus the shared engine they run on.
 There are no image, 3D model or sound files. The sky, terrain, trees, people, vehicles, water, mud, flags, snow, rain and every sound are generated in code, and each game ships as a single HTML file (about 650 KB, about 180 KB compressed over the wire).
 
 Play: https://extreme.neonprecinct.com
@@ -14,9 +14,10 @@ Play: https://extreme.neonprecinct.com
 | Dawn Glide | `games/wing` | Wingsuit flying just above the ground, then a parachute landing in front of the finish gate |
 | Mud Rush | `games/buggy` | Off-road buggy. Mud bogs, rocks to crawl over, a cliff ridge, a broken-road jump. Flip or fall and it's over. Rainy-day mode |
 | Ridge Downhill | `games/bike` | Mountain bike down a ridge, jumping creeks and crossing log bridges and stepping stones |
+| Above the Clouds | `games/roof` | Road bike across skyscraper rooftops above a sunset sea of clouds. Jump the railing at each roof's end, chain jumps over small buildings, weave through obstacle roofs, fly off wooden kickers (with drone-style camera shots). Normal / Vivid look toggle |
 | Sled | `games/starter` | The smallest example. Copy it to start a new game |
 
-The game menu (`hub/`) lets you pick Korean, English or Japanese, and the choice carries into all five games. On first visit it follows the browser language (English unless the browser is Korean or Japanese).
+The game menu (`hub/`) lets you pick Korean, English or Japanese, and the choice carries into all six games. On first visit it follows the browser language (English unless the browser is Korean or Japanese).
 
 ## Why
 Making even a small 3D game usually starts with learning an engine, making or buying models, and importing and fitting them.
@@ -56,7 +57,7 @@ node tools/build.mjs buggy # just one
 Open the resulting `games/<name>/dist/index.html` in a browser. No server needed.
 
 ```
-npm run site               # gather the menu + five games into site/ → upload it to any static host
+npm run site               # gather the menu + six games into site/ → upload it to any static host
 ```
 
 ## Layout
@@ -95,6 +96,8 @@ docs/          how to make a new game, notes on the techniques used
 - Shader (GLSL) strings have long lines. The JavaScript is formatted; the shader strings are left as written.
 
 ## Origins
+*Above the Clouds* was made after watching a video by [@hi_personality](https://x.com/hi_personality) on X.
+
 The idea and `engine/sdf.js` started from [Cold Smoke](https://github.com/huiskylabs/cold-smoke) (MIT). See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for details.
 The same author also publishes code-only-game-kit, a general toolkit for making games from code alone. This repository narrows that down to extreme sports games in three.js (WebGL) and shows each game taken all the way to finished.
 

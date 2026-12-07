@@ -141,6 +141,49 @@ export const PRESETS = {
     snow: [1.4, 1.38, 1.42],
   },
   // 해 질 녘 설산: 봉우리가 분홍빛으로 물든다
+  // 구름 바다 위의 노을: 해가 지평선 바로 위, 진분홍 지평선과 짙은 파랑 하늘
+  skyfire: {
+    name: "구름 위 노을",
+    el: 0.15,
+    az: 0.3,
+    sun: [1.0, 0.6, 0.28],
+    sunI: 10.5,
+    zen: [0.04, 0.08, 0.5],
+    hor: [1.8, 0.34, 0.2],
+    glow: [1.9, 0.78, 0.2],
+    hemiSky: [0.3, 0.42, 1.1],
+    hemiGnd: [0.55, 0.3, 0.35],
+    hemiI: 1.35,
+    fog: 0.00032,
+    exp: 0.74,
+    stars: 0,
+    cloud: [1.6, 0.48, 0.42],
+    tint: [0.68, 0.84, 1.55],
+    bloom: 0.42,
+    rock: [0.2, 0.18, 0.3],
+    snow: [1.2, 0.8, 0.86],
+  },
+  skyfireDeep: {
+    name: "구름 위 노을(짙게)",
+    el: 0.15,
+    az: 0.3,
+    sun: [1.0, 0.6, 0.28],
+    sunI: 8.5,
+    zen: [0.01, 0.025, 0.26],
+    hor: [1.45, 0.2, 0.16],
+    glow: [1.7, 0.55, 0.14],
+    hemiSky: [0.16, 0.3, 1.15],
+    hemiGnd: [0.3, 0.16, 0.24],
+    hemiI: 0.95,
+    fog: 0.00032,
+    exp: 0.56,
+    stars: 0,
+    cloud: [1.2, 0.3, 0.36],
+    tint: [0.48, 0.66, 1.9],
+    bloom: 0.55,
+    rock: [0.2, 0.18, 0.3],
+    snow: [1.2, 0.8, 0.86],
+  },
   alpenglow: {
     name: "설산의 노을",
     el: 0.14,
@@ -338,7 +381,7 @@ const SKY_FRAG = /* glsl */ `
 precision highp float;
 varying vec3 vDir;
 ${SKY_LIB}
-uniform vec3 uSunCol; uniform vec3 uCloud; uniform vec3 uRock; uniform vec3 uSnow; uniform float uStars; uniform float uPar;
+uniform vec3 uSunCol; uniform vec3 uCloud; uniform vec3 uRock; uniform vec3 uSnow; uniform float uStars; uniform float uPar; uniform float uMtn;
 float ridge(float x, float seed){
   float s = 0.0, a = 0.5, f = 1.0;
   for(int i=0;i<5;i++){ float n = vnoise(vec2(x*f + seed, seed*1.7)); s += a * (1.0 - abs(2.0*n - 1.0)); a *= 0.5; f *= 2.1; }
@@ -397,6 +440,7 @@ void main(){
   float sunAz = atan(uSunDir.x, -uSunDir.z);
   vec3 hz = atmos(normalize(vec3(d.x, 0.045, d.z)));
   for(int i=0;i<3;i++){
+    if (uMtn < 0.01) break; // 산맥을 끈 장면(구름 바다 위 등)
     float fi = float(i);
     float fq = 2.4 + fi*1.7;
     float x = az*fq + uPar*(0.4 + fi*0.5);
@@ -437,6 +481,8 @@ const FINISH = {
     uGlowC: { value: new THREE.Vector3() },
     uAspect: { value: 1 },
     uTint: { value: new THREE.Vector3(1, 1, 1) },
+    uSat: { value: 1.14 },
+    uCon: { value: 1 },
     uT: { value: 0 },
     uSpeed: { value: 0 },
     uBoost: { value: 0 },
@@ -449,7 +495,7 @@ const FINISH = {
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
   fragmentShader: /* glsl */ `
     precision highp float; varying vec2 vUv; uniform sampler2D tDiffuse; uniform vec2 uSunUV; uniform float uSunVis; uniform vec3 uGlowC;
-    uniform float uAspect; uniform vec3 uTint; uniform float uT; uniform float uSpeed; uniform float uBoost; uniform float uFocus; uniform float uRays; uniform float uWet; uniform float uLens; uniform vec2 uLensC;
+    uniform float uAspect; uniform vec3 uTint; uniform float uSat; uniform float uCon; uniform float uT; uniform float uSpeed; uniform float uBoost; uniform float uFocus; uniform float uRays; uniform float uWet; uniform float uLens; uniform vec2 uLensC;
     void main(){
       vec2 uv0 = vUv; float glint = 0.0;
       // 어안 렌즈: 주인공 자리를 중심으로 가운데는 부풀고 가장자리는 휜다(가장 먼 모서리는 그대로)
@@ -478,7 +524,8 @@ const FINISH = {
       c += uGlowC * uSunVis * (0.035 * smoothstep(0.075, 0.03, length(g1)) + 0.03 * smoothstep(0.02, 0.0, abs(length(g2) - 0.11)) * smoothstep(0.0, 0.3, length(gdir)));
       c += uGlowC * uSunVis * (0.07 / (1.0 + r*r*13.0) + 0.05 * exp(-r*7.0));
       float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-      c = mix(vec3(l), c, 1.14);
+      c = mix(vec3(l), c, uSat);
+      c *= pow(max(l, 1e-3) / 0.32, uCon - 1.0); // 대비: 1 이면 그대로
       c = mix(c, c * uTint, smoothstep(0.45, 0.0, l) * 0.55);
       c = mix(c, vec3(l) * vec3(0.84, 0.96, 1.12), uFocus * 0.4);
       c += uGlowC * uBoost * dot(v, v) * 0.22;
@@ -502,6 +549,7 @@ export class Scenery {
       uSnow: { value: new THREE.Vector3() },
       uStars: { value: 0 },
       uPar: { value: 0 },
+      uMtn: { value: opt.mountains === false ? 0 : 1 },
     };
     const sky = new THREE.Mesh(
       new THREE.SphereGeometry(1, 32, 16),

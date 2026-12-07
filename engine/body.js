@@ -24,6 +24,8 @@ const BASE = {
   pack: 0x2c6f8f,
   vest: 0x1f8f6a,
   vest2: 0x16684e,
+  skin: 0xa98676,
+  sock: 0xf2f0ea,
 };
 const { abs, min, max, sin, cos, hypot } = Math;
 const BACK = new THREE.Vector3(0, 0, 1),
@@ -78,6 +80,34 @@ const cloth = (sh) => {
         float wv = sin((vRest.x + vRest.z) * 560.0) * sin(vRest.y * 560.0);
         diffuseColor.rgb *= 1.0 + wv * 0.13 * cNear * cl;
         roughnessFactor = mix(0.82, 0.36, vMat); }`,
+    );
+};
+// 달릴 때 저지 등판과 밑단, 소매 끝이 바람에 떨린다(쉬는 자세 좌표에서 밀고, 그 뒤에 뼈를 따라간다)
+export const FLAP = { value: 0 };
+const FLAP_MASK = `vec3 r = aRest; float ax = abs(r.x);
+        float back = smoothstep(0.0, 0.07, r.z) * smoothstep(1.0, 1.12, r.y) * smoothstep(1.62, 1.4, r.y) * smoothstep(0.26, 0.1, ax);
+        float hem = smoothstep(1.17, 1.05, r.y) * smoothstep(0.97, 1.04, r.y) * smoothstep(0.27, 0.1, ax) * (1.0 - aMat);
+        float slv = smoothstep(0.22, 0.3, ax) * smoothstep(1.42, 1.28, r.y) * smoothstep(1.14, 1.24, r.y) * (1.0 - aMat);
+        float ph = uTime * 34.0 + r.y * 46.0 + r.x * 19.0;
+        float w = sin(ph) * 0.6 + sin(ph * 1.7 + 1.3) * 0.4, dw = cos(ph) * 0.6 + cos(ph * 1.7 + 1.3) * 0.68;`;
+const flap = (sh) => {
+  sh.uniforms.uFlap = FLAP;
+  sh.vertexShader = sh.vertexShader
+    .replace("#include <common>", "#include <common>\nuniform float uFlap; uniform float uTime;")
+    .replace(
+      "#include <beginnormal_vertex>",
+      `#include <beginnormal_vertex>
+      { ${FLAP_MASK}
+        // 물결에 맞춰 면의 방향도 흔들어 빛과 그늘이 일렁이게 한다
+        objectNormal = normalize(objectNormal + vec3(dw * 0.12, dw * 0.28, 0.0) * uFlap * (back + hem + slv)); }`,
+    )
+    .replace(
+      "vRest = aRest; vMat = aMat;",
+      `vRest = aRest; vMat = aMat;
+      { ${FLAP_MASK}
+        transformed.z += uFlap * (back * (0.008 + 0.014 * w) + hem * (0.022 + 0.016 * w) + slv * 0.018 * (0.6 + w));
+        transformed.y -= uFlap * hem * (0.012 + 0.012 * w);
+        transformed.x += uFlap * slv * sign(r.x) * 0.012 * w; }`,
     );
 };
 export const mat = (hook = rim) =>
@@ -170,7 +200,11 @@ function bodyGeometry(outfit = {}) {
   const K = { ...BASE, ...(outfit.colors || {}) },
     PACK = outfit.pack !== false,
     HOOD = outfit.hood !== false,
-    VEST = !!outfit.vest; // 구명조끼(카약)
+    VEST = !!outfit.vest, // 구명조끼(카약)
+    W = outfit.slim || 1, // 몸통·팔다리 굵기 비율(1 보다 작으면 날씬하다)
+    SHORTS = !!outfit.shorts, // 반바지·반소매(맨살이 드러난다)
+    BIB = !!outfit.bib, // 등번호
+    GW = W < 0.9 ? 0.72 : 1; // 장갑 크기
   // 손 좌표: u(팔 방향), n(손바닥이 보는 쪽), w(앞뒤 — 엄지가 앞 -z)
   const hu = (x, y, c) => (x - c[0]) * A[0] + (y - c[1]) * A[1],
     hn = (x, y, c) => (x - c[0]) * -A[1] * -1 + (y - c[1]) * A[0] * -1; // 손바닥 법선 (-0.766, -0.643)
@@ -196,30 +230,32 @@ function bodyGeometry(outfit = {}) {
     Math.exp(-((y - 1.2) ** 2) / 0.014); // 허리 주름
   const foldE = (t) => 0.004 * sin(t * 60) * Math.exp(-((t - 0.5) ** 2) / 0.03); // 팔꿈치·무릎 주름
   const P = [
-    [(x, y, z) => sd.ell(x, y, z, 0, 1.03, 0.01, 0.172, 0.14, 0.148), K.pants],
+    [(x, y, z) => sd.ell(x, y, z, 0, 1.03, 0.01, 0.172 * W, 0.14, 0.148 * W), K.pants],
     [
-      (x, y, z) => sd.ell(x, y, z, 0, ty(1.07), 0, 0.18, 0.095, 0.154),
+      (x, y, z) => sd.ell(x, y, z, 0, ty(1.07), 0, 0.18 * W, 0.095, 0.154 * W),
       K.jacket,
     ], // 재킷 밑단(퍼진다)
     [
       (x, y, z) =>
-        sd.ell(x, y, z, 0, ty(1.19), 0.012, 0.172, 0.2 * TS, 0.142) -
+        sd.ell(x, y, z, 0, ty(1.19), 0.012, 0.172 * W * (W < 0.9 ? 0.9 : 1), 0.2 * TS, 0.142 * W * (W < 0.9 ? 0.92 : 1)) -
         foldT(x, y, z),
       K.jacket,
     ],
     [
       (x, y, z) =>
-        sd.ell(x, y, z, 0, ty(1.36), -0.012, 0.186, 0.16 * TS, 0.132),
+        sd.ell(x, y, z, 0, ty(1.36), -0.012, 0.186 * W, 0.16 * TS, 0.132 * W),
       K.jacket,
     ], // 가슴
     [
-      (x, y, z) => sd.ell(x, y, z, 0, ty(1.36), 0.058, 0.15, 0.15 * TS, 0.084),
+      (x, y, z) => sd.ell(x, y, z, 0, ty(1.36), 0.058, 0.15 * W, 0.15 * TS, 0.084 * W),
       K.jacket,
     ], // 둥근 등
     [
       (x, y, z) =>
-        sd.cap(abs(x), y, z, 0.03, 1.572, 0, 0.165, 1.5, 0, 0.046, 0.056),
+        sd.cap(abs(x), y, z, 0.03, 1.572, 0, 0.165, 1.5, 0, 0.046 * W, 0.056 * W),
       K.jacket,
+      0,
+      "shoulder",
     ], // 어깨
     [
       (x, y, z) => sd.ell(x, y, z, 0, ty(1.5), 0.072, 0.11, 0.07, 0.066),
@@ -293,7 +329,7 @@ function bodyGeometry(outfit = {}) {
     // 다리
     [
       (x, y, z) =>
-        sd.cap(abs(x), y, z, ...J.hip, ...J.knee, 0.113, 0.093) -
+        sd.cap(abs(x), y, z, ...J.hip, ...J.knee, 0.113 * W, 0.093 * W * (SHORTS ? 0.84 : 1)) -
         foldE((1.04 - y) / 0.66),
       K.pants,
     ],
@@ -311,10 +347,12 @@ function bodyGeometry(outfit = {}) {
           0.062,
         ),
       K.pants2,
+      0,
+      "long",
     ], // 무릎 보호대
     [
       (x, y, z) =>
-        sd.cap(abs(x), y, z, ...J.knee, J.ank[0], 0.14, 0, 0.092, 0.081),
+        sd.cap(abs(x), y, z, ...J.knee, J.ank[0], 0.14, 0, 0.092 * W * (SHORTS ? 0.82 : 1), 0.081 * W * (SHORTS ? 0.72 : 1)),
       K.pants,
     ],
     [
@@ -329,8 +367,8 @@ function bodyGeometry(outfit = {}) {
           J.ank[0],
           0.17,
           0,
-          0.088,
-          0.093,
+          0.088 * (SHORTS ? 0.62 : 1),
+          0.093 * (SHORTS ? 0.62 : 1),
         ),
       K.pants,
     ], // 바짓단(부츠를 덮는다)
@@ -338,15 +376,17 @@ function bodyGeometry(outfit = {}) {
       (x, y, z) =>
         sd.box(abs(x), y, z, 0.212, 0.85, 0.0, 0.014, 0.065, 0.05, 0.013),
       K.pants,
+      0,
+      "long",
     ], // 건빵 주머니
     // 팔
     [
-      (x, y, z) => sd.cap(abs(x), y, z, ...J.shd, ...J.elb, 0.073, 0.062),
+      (x, y, z) => sd.cap(abs(x), y, z, ...J.shd, ...J.elb, 0.073 * W, 0.062 * W),
       K.jacket,
     ],
     [
       (x, y, z) =>
-        sd.cap(abs(x), y, z, ...J.elb, ...J.wri, 0.061, 0.052) -
+        sd.cap(abs(x), y, z, ...J.elb, ...J.wri, 0.061 * W, 0.052 * W) -
         foldE(tArm(abs(x), y, J.elb, J.wri) + 0.42),
       K.jacket,
     ],
@@ -359,15 +399,15 @@ function bodyGeometry(outfit = {}) {
           z,
           ...along(J.wri, -0.07),
           ...along(J.wri, 0.012),
-          0.06,
-          0.056,
+          0.06 * GW,
+          0.056 * GW,
         ),
       K.glove,
     ],
-    [(x, y, z) => oell(abs(x), y, z, palmC, 0.064, 0.03, 0.05), K.glove],
+    [(x, y, z) => oell(abs(x), y, z, palmC, 0.064 * GW, 0.03 * GW, 0.05 * GW), K.glove],
     [
       (x, y, z) =>
-        oell(abs(x), y, z, fingC, 0.055, 0.023 + 0.003 * cos(z * 270), 0.047),
+        oell(abs(x), y, z, fingC, 0.055 * GW, (0.023 + 0.003 * cos(z * 270)) * GW, 0.047 * GW),
       K.glove,
     ],
     [
@@ -382,8 +422,8 @@ function bodyGeometry(outfit = {}) {
           th1[0],
           th1[1],
           -0.07,
-          0.02,
-          0.016,
+          0.02 * GW,
+          0.016 * GW,
         ),
       K.glove,
     ],
@@ -391,7 +431,9 @@ function bodyGeometry(outfit = {}) {
     (p) =>
       !(p[3] === "pack" && !PACK) &&
       !(p[3] === "hood" && !HOOD) &&
-      !(p[3] === "vest" && !VEST),
+      !(p[3] === "vest" && !VEST) &&
+      !(p[3] === "long" && SHORTS) &&
+      !(p[3] === "shoulder" && W < 0.9), // 날씬한 몸은 어깨 덩어리를 빼서 매끈하게
   );
   // 가까운 것만 계산하도록 덩어리마다 대략의 범위를 잰다(빚는 시간을 줄인다)
   const geo = buildGeo(
@@ -405,6 +447,15 @@ function bodyGeometry(outfit = {}) {
       if (c === K.jacket) {
         if (!(ax > 0.205 && ax > 0.13 + (1.488 - y) * 0.5)) {
           // 몸통
+          if (outfit.stripe && z < 0 && abs(y - ty(1.37) + x * 0.5) < 0.04) return K.trim; // 가슴을 비스듬히 가로지르는 흰 띠
+          if (BIB && z > 0.05 && ax < 0.085 && abs(y - ty(1.3)) < 0.06) {
+            // 등번호: 흰 바탕에 굵은 숫자 두 개
+            const lx = abs(x) - 0.034,
+              ly = y - ty(1.3);
+            if (abs(lx) < 0.009 && abs(ly) < 0.04) return K.dark;
+            if (x > 0 && abs(ly - 0.03) < 0.008 && lx > -0.022 && lx < 0.004) return K.dark;
+            return K.trim;
+          }
           if (y < 1.068) return K.jacket2; // 밑단
           if (ax > 0.14 && y < 1.487) return K.jacket2; // 옆판
           if (ax < 0.008 && z < 0) return K.dark; // 지퍼
@@ -420,6 +471,7 @@ function bodyGeometry(outfit = {}) {
         } else {
           const tu = tArm(ax, y, J.shd, J.elb),
             tf = tArm(ax, y, J.elb, J.wri);
+          if (SHORTS && (tu > 0.5 || tf > 0)) return abs(tu - 0.5) < 0.04 ? K.trim : K.skin; // 반소매
           if (abs(tu - 0.62) < 0.035) return K.trim; // 소매의 가는 띠
         }
       }
@@ -432,6 +484,10 @@ function bodyGeometry(outfit = {}) {
         if (tw > -0.3 && tw < -0.12 && z > 0.03) return K.trim; // 당김 고리
       }
       if (c === K.pants) {
+        if (SHORTS) {
+          if (y > J.knee[1] + 0.12) return abs(y - (J.knee[1] + 0.135)) < 0.012 ? K.pants2 : K.pants;
+          return y < 0.27 ? K.sock : K.skin;
+        }
         if (y < 0.19) return K.pants2;
         if (
           ax > 0.202 &&
@@ -544,6 +600,13 @@ function bodyGeometry(outfit = {}) {
     rest[i * 3 + 2] = z;
     const tw = tArm(abs(x), y, J.wri, J.knu);
     am[i] = abs(x) > 0.5 && tw > 0.05 && hn(abs(x), y, palmC) < -0.004 ? 1 : 0;
+    if (SHORTS) {
+      // 맨살은 매끈하게(직물 결을 넣지 않는다)
+      const ax = abs(x),
+        arm = ax > 0.205 && ax > 0.13 + (1.488 - y) * 0.5;
+      if (!arm && y < J.knee[1] + 0.11 && y > 0.28) am[i] = 1;
+      if (arm && (tArm(ax, y, J.shd, J.elb) > 0.52 || tArm(ax, y, J.elb, J.wri) > 0) && tw < -0.75) am[i] = 1;
+    }
   }
   geo.setAttribute("skinIndex", new THREE.BufferAttribute(si, 4));
   geo.setAttribute("skinWeight", new THREE.BufferAttribute(sw, 4));
@@ -580,7 +643,19 @@ export function makeBody(rig, outfit) {
     bones.push(bn);
     inv.push(new THREE.Matrix4().makeTranslation(-c[0], -c[1], -c[2]));
   }
-  const mesh = new THREE.SkinnedMesh(geo, mat(cloth));
+  const FL = outfit && outfit.flap;
+  const mesh = new THREE.SkinnedMesh(
+    geo,
+    mat(
+      FL
+        ? (sh) => {
+            cloth(sh);
+            flap(sh);
+          }
+        : cloth,
+    ),
+  );
+  if (FL) mesh.material.customProgramCacheKey = () => "lit:std_flap";
   mesh.castShadow = true;
   mesh.frustumCulled = false;
   rig.add(mesh);
@@ -611,6 +686,7 @@ export function makeBody(rig, outfit) {
 // ── 머리(목 0 → 정수리 0.29). 얼굴은 -z. 헬멧 + 큰 고글 + 마스크
 export function makeHead(outfit = {}) {
   const K = { ...BASE, ...(outfit.colors || {}) };
+  if (outfit.aero) return aeroHead(K);
   const parts = [
     [
       (x, y, z) => sd.cap(x, y, z, 0, -0.01, 0.005, 0, 0.08, 0.0, 0.062, 0.066),
@@ -670,6 +746,36 @@ export function makeHead(outfit = {}) {
     },
   );
   m.material.roughness = 0.4;
+  return m;
+}
+// 도로 경기용 헬멧: 낮고 뒤로 길게 빠진 껍데기에 길쭉한 통풍구, 얼굴을 감싸는 날렵한 선글라스
+function aeroHead(K) {
+  const parts = [
+    [(x, y, z) => sd.cap(x, y, z, 0, -0.01, 0.005, 0, 0.08, 0.0, 0.046, 0.05), K.mask], // 목
+    [(x, y, z) => sd.ell(x, y, z, 0, 0.075, -0.025, 0.082, 0.085, 0.095), K.mask], // 얼굴
+    [(x, y, z) => sd.ell(x, y, z, 0, 0.08, -0.112, 0.022, 0.03, 0.024), K.mask], // 코
+    [(x, y, z) => sd.ell(x, y, z, 0, 0.158, 0.012, 0.116, 0.1, 0.148), K.helmet, 1], // 껍데기(이마까지 덮는다)
+    [(x, y, z) => sd.cap(x, y, z, 0, 0.17, 0.05, 0, 0.14, 0.19, 0.08, 0.022), K.helmet, 1], // 뒤로 빠진 꼬리
+    [(x, y, z) => sd.ell(x, y, z, 0, 0.095, 0.085, 0.07, 0.035, 0.04), K.dark, 1], // 뒤통수 조임쇠
+    [(x, y, z) => max(abs(hypot(x, z + 0.005) - 0.1) - 0.006, abs(y - 0.075) - 0.006), K.dark, 1], // 턱끈
+    [(x, y, z) => max(sd.ell(x, y, z, 0, 0.118, -0.088, 0.106, 0.04, 0.06), -0.112 - z), K.lens, 1], // 얼굴을 감싸는 선글라스
+    [(x, y, z) => max(abs(hypot(x, z) - 0.1) - 0.006, abs(y - 0.125) - 0.007, z - 0.04, -z - 0.03), K.dark, 1], // 안경다리
+  ];
+  const m = build(parts, 0.025, [-0.16, -0.03, -0.17], [0.16, 0.3, 0.25], 0.0075, (c, x, y, z) => {
+    if (c === K.lens) {
+      const g = (y - 0.085) / 0.07 + x * 1.6;
+      return abs(g - 0.55) < 0.07 ? 0xffe6c0 : g > 0.5 ? K.lens2 : K.lens;
+    }
+    if (c === K.helmet) {
+      // 앞에서 뒤로 길게 난 통풍구 넷, 가운데 띠는 저지 색
+      const ax = abs(x);
+      if (y > 0.17 && z > -0.11 && z < 0.15 && (abs(ax - 0.035) < 0.009 || abs(ax - 0.078) < 0.008)) return K.dark;
+      if (ax < 0.012 && y > 0.2) return K.jacket;
+      if (y < 0.1) return K.jacket; // 아래 테두리
+    }
+    return c;
+  });
+  m.material.roughness = 0.3;
   return m;
 }
 export { BASE as BODY_COLORS, BACK, UP };

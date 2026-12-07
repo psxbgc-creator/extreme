@@ -439,7 +439,9 @@ function build() {
   return G;
 }
 
-function tire() {
+function tire(slick) {
+  // slick: 가늘고 매끈한 타이어(도로·옥상용)
+  if (slick) return new THREE.TorusGeometry(0.325, 0.03, 10, 48);
   const g = new THREE.TorusGeometry(0.31, 0.056, 12, 44),
     p = g.attributes.position,
     v = new THREE.Vector3(),
@@ -460,7 +462,11 @@ function tire() {
 }
 
 export class Bike {
-  constructor() {
+  // opt: { outfit: 몸 옷차림, frame: 차체 색, slick: 가는 타이어 }
+  constructor(opt = {}) {
+    if (opt.frame) K.frame = opt.frame;
+    this.road = !!opt.road; // 도로 자세: 손을 핸들 안쪽에 모으고 팔꿈치를 붙인다
+    const OF = opt.outfit || OUTFIT;
     const root = (this.root = new THREE.Group());
     root.rotation.order = "YXZ";
     const G = build(),
@@ -475,7 +481,7 @@ export class Bike {
       parent.add(x);
       return x;
     };
-    const gTire = tire(),
+    const gTire = tire(opt.slick),
       gRim = new THREE.TorusGeometry(0.262, 0.017, 6, 32),
       gSpoke = new THREE.CylinderGeometry(0.0035, 0.0035, 0.52, 4),
       gHub = new THREE.CylinderGeometry(0.022, 0.022, 0.11, 8),
@@ -544,8 +550,8 @@ export class Bike {
     const rg = (this.rg = new THREE.Group());
     rg.scale.setScalar(RS);
     R.add(rg);
-    this.body = makeBody(rg, OUTFIT);
-    this.hd = makeHead(OUTFIT);
+    this.body = makeBody(rg, OF);
+    this.hd = makeHead(OF);
     this.hd.castShadow = true;
     rg.add(this.hd);
     this.shoe = [add(R, G.shoe, body), add(R, G.shoe, body)];
@@ -636,7 +642,7 @@ export class Bike {
       B.set(0, v.H, v.t.copy(v.H).add(v.Tp), v.bk).quaternion,
     );
     v.C.copy(v.H).addScaledVector(v.Tp, PR.cOff);
-    v.N.copy(v.C).addScaledVector(v.T, PR.neck);
+    v.N.copy(v.C).addScaledVector(v.T, PR.neck + (this.road ? 0.018 : 0)); // 도로 자세: 목을 빼서 머리가 어깨 위로 올라온다
     v.X.set(1, 0, 0).applyQuaternion(B.set(1, v.C, v.N, v.bk).quaternion);
     // 머리: 몸이 숙여져도 앞을 보고, 돌 때는 돌 방향을 본다. 기울어도 수평을 지킨다
     v.t.copy(v.T).lerp(UP, 0.8).normalize();
@@ -674,7 +680,7 @@ export class Bike {
       B.set(2 + i, v.a, v.k, BACK);
       B.set(4 + i, v.k, v.b, BACK);
       // 팔: 어깨 → 팔꿈치 → 손목 → 손잡이를 감아 쥔 손
-      const hx = sx * 0.325;
+      const hx = sx * (this.road ? 0.2 : 0.325);
       v.d
         .set(hx * cg + 0.03 * sg, 1.115, -0.44 - hx * sg + 0.03 * cg)
         .multiplyScalar(K); // 손잡이
@@ -683,9 +689,9 @@ export class Bike {
       v.w.z += 0.085; // 손목은 손잡이 뒤·위
       v.a
         .copy(v.C)
-        .addScaledVector(v.T, PR.shUp)
+        .addScaledVector(v.T, PR.shUp - (this.road ? 0.045 : 0)) // 도로 자세: 어깨를 내려 으쓱하지 않게
         .addScaledVector(v.X, sx * PR.shW);
-      joint(v.k, v.a, v.w, BU, BF, v.t.set(sx * (1.0 + c * 0.6), -0.15, 0.55)); // 몸을 낮추면 팔꿈치가 밖으로 벌어진다
+      joint(v.k, v.a, v.w, BU, BF, this.road ? v.t.set(sx * 0.45, -0.5, 0.7) : v.t.set(sx * (1.0 + c * 0.6), -0.15, 0.55)); // 몸을 낮추면 팔꿈치가 밖으로 벌어진다
       B.set(6 + i, v.a, v.k, v.bk.set(sx * 0.6, 0, 1));
       v.t.subVectors(v.w, v.k).normalize();
       v.w.copy(v.k).addScaledVector(v.t, BF);

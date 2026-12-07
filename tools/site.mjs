@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const site = join(root, 'site');
-const games = ['bike', 'wing', 'kayak', 'board', 'buggy']; // 게임 고르기 화면(hub/index.html)에 걸린 게임들
+const games = ['bike', 'wing', 'kayak', 'board', 'buggy', 'roof']; // 게임 고르기 화면(hub/index.html)에 걸린 게임들
 
 for (const g of games) {
   mkdirSync(join(site, g), { recursive: true });

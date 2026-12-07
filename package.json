@@ -3,10 +3,10 @@
   "version": "0.2.0",
   "private": true,
   "type": "module",
-  "description": "Five extreme sports games (snowboard, kayak, wingsuit, buggy, mountain bike) and a shared engine, made from code alone with three.js",
+  "description": "Six extreme sports games (snowboard, kayak, wingsuit, buggy, mountain bike, rooftop bike) and a shared engine, made from code alone with three.js",
   "scripts": {
     "build": "node tools/build.mjs",
-    "site": "node tools/build.mjs bike wing kayak board buggy && node tools/site.mjs"
+    "site": "node tools/build.mjs bike wing kayak board buggy roof && node tools/site.mjs"
   },
   "dependencies": {
     "three": "^0.170.0"
