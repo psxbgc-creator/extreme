@@ -244,8 +244,8 @@ function sndInit() {
       s.start();
       return { g, fl };
     };
-    snd.wind = mk("bandpass", 500, 0.5);
-    snd.roll = mk("lowpass", 320, 1.2);
+    snd.wind = mk("lowpass", 420, 0.3);
+    snd.roll = mk("lowpass", 110, 0.5);
   } catch (e) {
     snd.ctx = null;
   }
@@ -693,9 +693,9 @@ function step(dtReal) {
   }
   if (snd.ctx) {
     const on = G.mode !== "title" && snd.on;
-    sndSet(snd.wind, on ? Math.min(0.4, 0.05 + G.v * 0.014 + (G.on ? 0 : 0.1)) : 0);
-    if (snd.wind) snd.wind.fl.frequency.setTargetAtTime(300 + G.v * 45, snd.ctx.currentTime, 0.1);
-    sndSet(snd.roll, on && G.on ? Math.min(0.25, G.v * 0.012) : 0);
+    sndSet(snd.wind, on ? Math.min(0.26, 0.03 + G.v * 0.008 + (G.on ? 0 : 0.06)) : 0);
+    if (snd.wind) snd.wind.fl.frequency.setTargetAtTime(260 + G.v * 22, snd.ctx.currentTime, 0.3); // 부드러운 바람 소리(높은 쉭쉭 소리는 덜어 낸다)
+    sndSet(snd.roll, on && G.on ? Math.min(0.07, G.v * 0.003) : 0); // 바퀴는 낮게 웅웅
   }
 }
 
