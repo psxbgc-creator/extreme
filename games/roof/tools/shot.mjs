@@ -10,7 +10,7 @@ const b = await chromium.launch({ executablePath: '/usr/bin/google-chrome', args
 const p = await b.newPage({ viewport: { width: +(process.env.W || 1000), height: +(process.env.H || 600) }, locale: process.env.LOC || 'ko-KR' });
 const errs = []; p.on('pageerror', (e) => errs.push('PAGEERR ' + e.message)); p.on('console', (m) => { if (m.type() === 'error' && !/AudioContext|ReadPixels|ERR_FILE/.test(m.text())) errs.push(m.text()); });
 if (process.env.LOOK) await p.addInitScript(() => localStorage.setItem('cloud-ride-look', 'deep'));
-await p.goto(pathToFileURL(join(root, 'dist/index.html')).href + '?noadapt&' + q);
+await p.goto(pathToFileURL(join(root, 'dist/index.html')).href + '?noadapt&' + (process.env.HUB ? 'hub&' : '') + q);
 if (!process.env.TITLE || process.env.HIDE) await p.addStyleTag({ content: '#title{display:none}' + (process.env.CLEAN ? '.hud,.btn,#opts{display:none!important}' : '') });
 await p.waitForFunction(() => window.__roof, null, { timeout: 90000 });
 const res = await p.evaluate(([sec, title, nojump, at, close, shotN]) => { const M = window.__roof, G = M.G; window.__freeze = true; if (!title) M.start(); M.cam.nShot = shotN;
@@ -36,5 +36,5 @@ const res = await p.evaluate(([sec, title, nojump, at, close, shotN]) => { const
   if (close) { const c = M.camera, a = close; c.position.set(G.x + Math.sin(a) * 2.4, G.y + 1.3, G.z + Math.cos(a) * 2.4); c.lookAt(G.x, G.y + 1.0, G.z); c.fov = 40; c.updateProjectionMatrix(); }
   M.kit.render();
   return { mode: G.mode, why: G.cause, s: Math.round(-G.z), v: Math.round(G.v * 3.6), y: +G.y.toFixed(1), on: G.on, n: M.BUILDINGS.length, crossed: G.crossed, inside: window.__inside || 0 }; }, [+sec, !!process.env.TITLE, !!process.env.NOJUMP, +(process.env.AT || 11), +(process.env.CLOSE || 0), +(process.env.SHOT || 0)]);
-await p.waitForTimeout(400); await p.screenshot({ path: join(root, out) });
+await p.waitForTimeout(+(process.env.SETTLE || 400)); await p.screenshot({ path: join(root, out) });
 console.log(JSON.stringify(res), errs.slice(0, 6).join('\n')); await b.close();

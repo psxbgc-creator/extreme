@@ -101,13 +101,24 @@
     document.getElementById('keys').innerHTML = rows.map(function (r) { return '<b>' + r[0] + '</b><span>' + r[1] + '</span>'; }).join(''); })();
 </script>
 <script>
-  // 게임 선택 화면이 있는 곳(neonprecinct.com)에서는 넘어지거나 완주하면 다시 시작 대신 게임 고르기로 돌아간다
-  if (/neonprecinct\.com$/.test(location.hostname)) (function () {
+  // 게임 선택 화면이 있는 곳(neonprecinct.com)에서는 끝났을 때 "다시 하기"와 "게임 고르기" 두 단추를 함께 보인다
+  if (/neonprecinct\.com$/.test(location.hostname) || /[?&]hub\b/.test(location.search)) (function () {
     document.getElementById("home").style.display = "";
-    var over = document.getElementById("over"), shown = 0, go = function (e) { if (!document.body.classList.contains("over")) return; if (e.target && e.target.closest && e.target.closest("#opts")) return; e.preventDefault(); e.stopImmediatePropagation(); if (Date.now() - shown > 600) location.href = "../"; };
-    addEventListener("pointerdown", go, true); addEventListener("click", go, true);
-    addEventListener("keydown", function (e) { if (e.code === "Space" || e.code === "Enter") go(e); }, true);
-    new MutationObserver(function () { if (!document.body.classList.contains("over")) shown = 0; else if (!shown) shown = Date.now(); if (document.body.classList.contains("over")) setTimeout(function () { var b = over.querySelector(".go"); if (b) b.textContent = "게임 고르기"; }, 0); }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+    var go = document.querySelector("#over .go");
+    if (!go) return;
+    var a = document.createElement("a");
+    a.href = "../";
+    a.className = "go2";
+    a.textContent = "게임 고르기";
+    a.style.cssText = "display:inline-block;margin:0;padding:11px 22px;border-radius:999px;border:1px solid rgba(255,255,255,.45);color:#fff;text-decoration:none;font-weight:700;font-size:15px;background:rgba(255,255,255,.08);vertical-align:middle";
+    ["pointerdown", "click", "touchstart"].forEach(function (t) { a.addEventListener(t, function (e) { e.stopPropagation(); }); });
+    // 두 단추를 한 줄에 나란히(가운데 맞춤)
+    var row = document.createElement("div");
+    row.style.cssText = "display:flex;gap:10px;justify-content:center;align-items:center;flex-wrap:wrap;margin-top:" + getComputedStyle(go).marginTop;
+    go.parentNode.insertBefore(row, go);
+    go.style.margin = "0";
+    row.appendChild(go);
+    row.appendChild(a);
   })();
 </script>
 <script>
