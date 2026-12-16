@@ -55,9 +55,7 @@
   #title { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 0 20px 6vh; box-sizing: border-box; text-align: center; background: linear-gradient(to top, rgba(14,22,38,.78), rgba(14,22,38,0) 66%); transition: opacity .6s; cursor: pointer; }
   body.run #title { opacity: 0; pointer-events: none; }
   #title h1 { margin: 0; font-size: clamp(34px, 8vw, 64px); font-weight: 800; letter-spacing: -1.5px; text-shadow: 0 2px 18px rgba(0,10,30,.5); }
-  #title .credit { margin: 0 0 10px; font-size: 13px; padding: 6px 14px; border-radius: 999px; background: rgba(10,16,32,.45); border: 1px solid rgba(255,255,255,.22); display: inline-flex; gap: 5px; align-items: center; }
   #title .site { margin-top: 14px; font-size: 12px; letter-spacing: .5px; color: rgba(255,255,255,.75); text-decoration: none; }
-  #title .credit a { color: #ffd28a; font-weight: 700; text-decoration: none; }
   #title p { margin: 8px 0 0; font-size: 14px; opacity: .95; text-shadow: 0 1px 8px rgba(0,10,30,.6); line-height: 1.6; }
   #title .keys { display: inline-grid; grid-template-columns: auto auto; gap: 2px 14px; text-align: left; margin-top: 10px; font-size: 13px; }
   #title .keys b { color: #ffd27a; font-weight: 700; }
@@ -97,7 +95,6 @@
 <button id="brake" class="btn">제동</button>
 <button id="boost" class="btn">점프<small>길게 = 멀리</small></button>
 <div id="title">
-  <p class="credit"><span>X의</span><a href="https://x.com/hi_personality" target="_blank" rel="noopener" onclick="event.stopPropagation()">@hi_personality</a><span>님의 영상을 보고 만들었습니다</span></p>
   <h1>구름 위 질주</h1>
   <p>노을 진 구름 바다 위, 고층 건물 옥상을 자전거로 내달리며 건물에서 건물로 뛰어 건넌다</p>
   <div class="keys" id="keys"></div>
