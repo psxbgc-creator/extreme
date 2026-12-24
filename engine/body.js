@@ -141,15 +141,15 @@ const flap = (sh) => {
       `#include <beginnormal_vertex>
       { ${FLAP_MASK}
         // 물결에 맞춰 면의 방향도 흔들어 빛과 그늘이 일렁이게 한다
-        objectNormal = normalize(objectNormal + vec3(dw * 0.12, dw * 0.28, 0.0) * uFlap * (back + hem + slv)); }`,
+        objectNormal = normalize(objectNormal + vec3(dw * 0.06, dw * 0.14, 0.0) * uFlap * (back + hem + slv)); }`,
     )
     .replace(
       "vRest = aRest; vMat = aMat;",
       `vRest = aRest; vMat = aMat;
       { ${FLAP_MASK}
-        transformed.z += uFlap * (back * (0.008 + 0.014 * w) + hem * (0.022 + 0.016 * w) + slv * 0.018 * (0.6 + w));
-        transformed.y -= uFlap * hem * (0.012 + 0.012 * w);
-        transformed.x += uFlap * slv * sign(r.x) * 0.012 * w; }`,
+        transformed.z += uFlap * (back * (0.004 + 0.006 * w) + hem * (0.010 + 0.007 * w) + slv * 0.010 * (0.6 + w));
+        transformed.y -= uFlap * hem * 0.005 * w;
+        transformed.x += uFlap * slv * sign(r.x) * 0.006 * w; }`,
     );
 };
 export const mat = (hook = rim) =>
@@ -304,11 +304,12 @@ function bodyGeometry(outfit = {}) {
     d = sm(d, sd.ell(ax, y, z, 0.158, 0.44, 0.022, 0.046, 0.105, 0.046), 0.03); // 종아리
     return sm(d, sd.ell(ax, y, z, J.knee[0], J.knee[1] + 0.004, -0.02, 0.041, 0.048, 0.04), 0.022); // 무릎뼈
   };
+  const hem = SHORTS ? 1.022 : 0.995; // 윗옷 밑단의 높이
   const P = [
     [(x, y, z) => max(torso(x, y, z) - TH, 1.05 - y), T.jacket],
     [(x, y, z) => max(torso(x, y, z) - TL * 0.7, y - 1.08), T.pants],
     // 재킷 밑단: 엉덩이를 덮고 살짝 떠서 끝난다
-    [(x, y, z) => M4(sm(torso(x, y, z), thighS(x, y, z), 0.05) - TL - 0.004 - (0.004 + TH * 0.5) * sst(1.16, 1.02, y), 0.985 - y - 0.012 * sst(0, 0.1, z), y - 1.17), T.jacket],
+    [(x, y, z) => M4(sm(torso(x, y, z), thighS(x, y, z), 0.05) - TL - 0.004 - (0.004 + TH * 0.5) * sst(1.16, 1.02, y), hem + 0.008 - y - 0.012 * sst(0, 0.1, z), y - 1.17), T.jacket],
     [(x, y, z) => armS(x, y, z) - TH, T.jacket],
     [(x, y, z) => foreS(x, y, z) - (SHORTS ? 0 : TH * 0.85), T.jacket],
     [(x, y, z) => (outfit.legs === false ? max(thighS(x, y, z) - TL, 0.94 - y) : thighS(x, y, z) - TL), T.pants],
@@ -344,7 +345,6 @@ function bodyGeometry(outfit = {}) {
       !(p[3] === "long" && SHORTS) &&
       !(p[3] === "long" && outfit.legs === false),
   );
-  const hem = 0.977;
   const paint = (c, x, y, z) => {
     const ax = abs(x);
     if (c === T.jacket) {
@@ -510,6 +510,12 @@ function bodyGeometry(outfit = {}) {
     }
     let w = min(1, 0.5 + (s2 - s1) / 1.5);
     w = w * w * (3 - 2 * w);
+    // 윗옷 밑단과 엉덩이는 골반이 잡는다. 허벅지에 붙여 두면 페달을 밟을 때마다 좌우로 부풀며 실룩거린다
+    let hold = 0;
+    if (y > 0.86 && y < 1.2 && abs(x) < 0.24 && abs(x) < 0.2 + (y - 0.86)) {
+      const h = hexes[i];
+      hold = h === T.jacket || h === T.jacket2 ? 0.92 : sst(0.88, 0.99, y) * sst(-0.02, 0.05, z) * 0.85;
+    }
     // 무릎·팔꿈치: 두 뼈를 곧장 섞으면 굽힐 때 살이 납작해진다. 사이에 '반쯤 돈' 뼈를 하나 두고 그 뼈를 거쳐 넘어간다
     const lo = min(b1, b2),
       hi = max(b1, b2),
@@ -546,6 +552,12 @@ function bodyGeometry(outfit = {}) {
       si[i * 4 + 1] = b2;
       sw[i * 4] = w;
       sw[i * 4 + 1] = 1 - w;
+    }
+    if (hold > 0 && (b1 === 2 || b1 === 3 || b2 === 2 || b2 === 3)) {
+      sw[i * 4] *= 1 - hold;
+      sw[i * 4 + 1] *= 1 - hold;
+      si[i * 4 + 2] = 0;
+      sw[i * 4 + 2] = hold;
     }
     rest[i * 3] = x;
     rest[i * 3 + 1] = y;

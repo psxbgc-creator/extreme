@@ -642,8 +642,8 @@ export function makeBuggy() {
         va.copy(H).addScaledVector(Xp, sx * PR.hipW);
         vb.set(sx * 0.17, -0.2, -0.72).multiplyScalar(k);
         joint(ve, va, vb, THIGH, SHIN, pole.set(sx * 0.35, 1, -0.3));
-        B.set(2 + i, va, ve, BACK);
-        B.set(4 + i, ve, vb, BACK);
+        B.set(2 + i, va, ve, vc.crossVectors(grip.subVectors(ve, va), Xp));
+        B.set(4 + i, ve, vb, vc.crossVectors(grip.subVectors(vb, ve), Xp));
         // 팔: 운전대를 쥔다
         grip
           .set(sx * 0.16, 0.02, 0)

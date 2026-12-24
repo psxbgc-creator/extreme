@@ -490,8 +490,8 @@ function over(cause, fin) {
   G.bullet = null;
   if (!fin && cause !== "눈에 묻혔다") {
     const v = Math.min(Math.max(G.v, G.v0 || 0), 17),
-      kb = G.kb ? 0.45 : 0.75;
-    rider.rag.start(_cv.set(Math.sin(G.yaw) * v * kb, Math.max(G.vy, -8) * 0.5 + 2.2, -Math.cos(G.yaw) * v * kb), 2.6);
+      kb = G.kb ? 0.38 : 0.6;
+    rider.rag.start(_cv.set(Math.sin(G.yaw) * v * kb, Math.max(G.vy, -8) * 0.5 + 1.5, -Math.cos(G.yaw) * v * kb), 0.8);
   }
   if (!fin) {
     thump(55, 0.7);

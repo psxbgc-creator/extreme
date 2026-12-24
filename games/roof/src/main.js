@@ -336,10 +336,10 @@ function over(cause, fin) {
   if (!fin) {
     // 사람은 달리던 힘으로 던져져 구르고, 자전거는 부딪힌 자리에서 쓰러진다
     const v = Math.min(G.v0 || 0, G.on ? 13 : 26),
-      f = G.on ? 0.62 : 0.8;
+      f = G.on ? 0.52 : 0.8;
     bike.crash(
-      _cv.set(Math.sin(G.yaw) * v * f, (G.on ? 1.6 : 0) + (G.vy0 || 0) * 0.8, -Math.cos(G.yaw) * v * f),
-      _cb.set(Math.sin(G.yaw) * v * 0.34, (G.on ? 1.2 : 0) + (G.vy0 || 0) * 0.7, -Math.cos(G.yaw) * v * 0.34),
+      _cv.set(Math.sin(G.yaw) * v * f, (G.on ? 1.1 : 0) + (G.vy0 || 0) * 0.8, -Math.cos(G.yaw) * v * f),
+      _cb.set(Math.sin(G.yaw) * v * 0.34, (G.on ? 0.8 : 0) + (G.vy0 || 0) * 0.7, -Math.cos(G.yaw) * v * 0.34),
       G.steer > 0 ? -1 : 1,
     );
     thump(60, 0.7);
@@ -601,7 +601,7 @@ function step(dtReal) {
   const r = bike.root;
   if (!bike.rag.on) r.position.set(G.x, G.y, G.z);
   // 힘껏 밟을 때 자전거가 좌우로 살짝 흔들린다(페달에 맞춰)
-  const rock = G.on && G.mode === "run" && !brake ? Math.sin(bike.phi || 0) * 0.055 * clamp(G.v / 18, 0, 1) : 0;
+  const rock = G.on && G.mode === "run" && !brake ? Math.sin(bike.phi || 0) * 0.018 * clamp(G.v / 18, 0, 1) : 0;
   if (!bike.rag.on) r.rotation.set(G.pitch, -G.yaw, G.roll + rock);
   bike.update(dt, {
     speed: G.v,

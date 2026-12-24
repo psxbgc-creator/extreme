@@ -601,10 +601,10 @@ export class Bike {
   // 넘어진다: 사람은 튕겨 나가 구르고 자전거는 따로 쓰러진다. v: 부딪히기 직전 빠르기(사람), vb: 자전거의 빠르기
   crash(v, vb, side) {
     const w = this._w || (this._w = new THREE.Vector3());
-    w.set(-vb.z, 0, vb.x).normalize().multiplyScalar(-1.5); // 앞으로 고꾸라지는 힘
-    this.fell.start(vb, w.add(this._a.copy(vb).setY(0).normalize().multiplyScalar(side * 3.2)));
+    w.set(-vb.z, 0, vb.x).normalize().multiplyScalar(-0.9); // 앞으로 고꾸라지는 힘
+    this.fell.start(vb, w.add(this._a.copy(vb).setY(0).normalize().multiplyScalar(side * 2.4)));
     this.side = side;
-    this.rag.start(v, 2.2);
+    this.rag.start(v, 0.8);
   }
   crashStep(dt, collide) {
     // 두 바퀴로 곧게 선 채 멈추지 않는다: 서 있는 동안은 옆으로 기우는 힘을 준다
@@ -657,12 +657,12 @@ export class Bike {
       0.011;
     const breath = Math.sin(this.t * 2.1) * 0.004;
     const hip = this._hip.set(
-      -lean * 0.4 + sw * 0.02,
+      -lean * 0.4 + sw * 0.007,
       1.04 - 0.17 * c + air * 0.05 - dh * 0.05 + jit,
       0.28 + 0.07 * c + dh * 0.15,
     );
     const sh = this._sh.set(
-      -lean * 1.5 - sw * 0.014,
+      -lean * 1.5 - sw * 0.004,
       1.405 - 0.24 * c + air * 0.03 - dh * 0.08 + jit * 0.4 + breath,
       -0.085 - 0.05 * c + dh * 0.05,
     );
@@ -672,7 +672,7 @@ export class Bike {
       K = 1 / RS;
     v.H.copy(hip).multiplyScalar(K);
     v.T.subVectors(sh, hip).normalize();
-    v.bk.set(lean * 1.2 + sw * 0.05, 0, 1);
+    v.bk.set(lean * 1.2 + sw * 0.015, 0, 1);
     v.Tp.copy(UP).lerp(v.T, 0.5).normalize(); // 골반은 몸통보다 덜 숙인다
     v.Xp.set(1, 0, 0).applyQuaternion(
       B.set(0, v.H, v.t.copy(v.H).add(v.Tp), v.bk).quaternion,
@@ -711,10 +711,11 @@ export class Bike {
         v.b,
         BT,
         BS,
-        v.t.set(sx * (0.22 + 0.75 * Math.max(0, sx * this.lean)), 0.2, -1),
+        v.t.set(sx * ((this.road ? 0.05 : 0.17) + (this.road ? 0.35 : 0.6) * Math.max(0, sx * this.lean)), 0.2, -1),
       ); // 도는 쪽 무릎이 밖으로 벌어진다
-      B.set(2 + i, v.a, v.k, BACK);
-      B.set(4 + i, v.k, v.b, BACK);
+      // 다리의 등 쪽은 골반의 옆 방향을 기준으로 잡는다(허벅지가 앞으로 누우면 고정된 방향으로는 비틀린다)
+      B.set(2 + i, v.a, v.k, v.bk.crossVectors(v.d.subVectors(v.k, v.a), v.Xp));
+      B.set(4 + i, v.k, v.b, v.bk.crossVectors(v.d.subVectors(v.b, v.k), v.Xp));
       // 팔: 어깨 → 팔꿈치 → 손목 → 손잡이를 감아 쥔 손
       const hx = sx * (this.road ? 0.2 : 0.325);
       v.d

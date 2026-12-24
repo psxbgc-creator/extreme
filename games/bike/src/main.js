@@ -356,7 +356,7 @@ function die(cause, S) {
       vy = G.ground ? 0 : G.vy,
       dx = Math.sin(G.dir ?? G.yaw),
       dz = -Math.cos(G.dir ?? G.yaw);
-    bike.crash(_cv.set(dx * v * 0.62, vy * 0.6 + 1.7, dz * v * 0.62), _cb.set(dx * v * 0.3, vy * 0.6 + 1.2, dz * v * 0.3), G.fall);
+    bike.crash(_cv.set(dx * v * 0.5, vy * 0.6 + 1.1, dz * v * 0.5), _cb.set(dx * v * 0.28, vy * 0.6 + 0.8, dz * v * 0.28), G.fall);
     G.vy = 0;
     G.v = Math.min(G.v, 6);
     for (let n = 0; n < 36; n++) {

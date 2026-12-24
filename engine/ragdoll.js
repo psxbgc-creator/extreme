@@ -1,5 +1,5 @@
-// 넘어질 때의 몸과 탈것. 정해 둔 자세로 눕히지 않고, 관절 점들을 물리로 굴려 벽·땅·장애물에 실제로 부딪히게 한다(머리가 벽 속으로 들어가지 않는다).
-//   makeRagdoll(...)  사람: 점 16개 + 길이 제약 + 관절이 꺾이는 한계
+// 넘어질 때의 몸과 탈것. 관절 점들을 물리로 굴려 벽·땅·장애물에 실제로 부딪히게 한다(머리가 벽 속으로 들어가지 않는다).
+//   makeRagdoll(...)  사람: 점 16개 + 길이 제약 + 관절이 꺾이는 한계. 힘 빠진 인형처럼 흐느적대지 않게, 팔로 머리를 감싸고 무릎을 당긴 자세를 스스로 지킨다
 //   makeTumble(...)   자전거·차·날개옷처럼 모양이 굳은 것: 접촉점이 달린 강체
 // 두 가지 모두 게임이 주는 collide(p, r, n) 하나로 세상과 부딪힌다: 반지름 r 인 공 p 가 무엇에 박혔으면 p 를 밖으로 밀어내고 n 에 면의 방향을 적고 true.
 import * as THREE from "three";
@@ -22,10 +22,27 @@ const MIDS = [
   [13, 15, 0.05],
   [0, 1, 0.14],
 ];
+// 몸이 지키려는 자세(골반이 원점, x 오른쪽, y 머리 쪽, z 등 쪽): 무릎을 당기고 팔을 얼굴 앞에 모은다. 왼쪽·오른쪽을 조금 다르게
+const TUCK = (() => {
+  const at = (o, dx, dy, dz, l) => {
+    const k = l / Math.hypot(dx, dy, dz);
+    return [o[0] + dx * k, o[1] + dy * k, o[2] + dz * k];
+  };
+  const hL = [-0.1, 0, 0],
+    hR = [0.1, 0, 0],
+    sL = [-0.185, 0.44, -0.03],
+    sR = [0.185, 0.44, -0.03],
+    kL = at(hL, -0.12, -0.5, -0.8, 0.468),
+    kR = at(hR, 0.14, -0.72, -0.62, 0.468),
+    eL = at(sL, -0.2, -0.75, -0.6, 0.31),
+    eR = at(sR, 0.22, -0.85, -0.42, 0.31);
+  return [[0, 0, 0], [0, 0.19, 0], [0, 0.565, -0.045], [0, 0.705, -0.095], hL, hR, sL, sR, kL, kR, at(kL, 0.06, -0.78, 0.6, 0.469), at(kR, -0.05, -0.9, 0.4, 0.469), eL, eR, at(eL, 0.42, 0.42, -0.75, 0.3), at(eR, -0.4, 0.3, -0.8, 0.3)].map((p) => new THREE.Vector3(...p));
+})();
 export function makeRagdoll({ body, head, group, shoes, base, skis, poles, home }) {
   const P = Array.from({ length: base ? 18 : 16 }, V),
     Q = P.map(V),
     W = P.map(V), // 빠르기
+    HN = P.map(V), // 닿은 면의 방향(이번 걸음)
     links = [],
     mins = [];
   const n = V(),
@@ -40,6 +57,22 @@ export function makeRagdoll({ body, head, group, shoes, base, skis, poles, home 
     m = new THREE.Matrix4(),
     ax = new THREE.Vector3(0, 0, 1),
     bm = V();
+  const T0 = P.map(V), // 넘어지는 순간의 자세(몸 좌표)
+    TG = P.map(V),
+    c0 = V(),
+    c1 = V(),
+    vm = V(),
+    wm = V(),
+    F = new THREE.Matrix4(),
+    Fi = new THREE.Matrix4();
+  // 몸통이 보는 방향(x 오른쪽, y 머리, z 등)
+  const frame = () => {
+    X.subVectors(P[5], P[4]).add(t.subVectors(P[7], P[6]));
+    Up.subVectors(P[2], P[0]).normalize();
+    X.addScaledVector(Up, -X.dot(Up)).normalize();
+    Bk.crossVectors(X, Up);
+    F.makeBasis(X, Up, Bk);
+  };
   let on = false,
     time = 0,
     acc = 0,
@@ -103,6 +136,9 @@ export function makeRagdoll({ body, head, group, shoes, base, skis, poles, home 
       group.position.set(0, 0, 0);
       group.quaternion.identity();
       group.updateMatrixWorld(true);
+      frame();
+      Fi.copy(F).transpose();
+      for (let i = 0; i < P.length; i++) T0[i].subVectors(P[i], P[0]).applyMatrix4(Fi);
       // 처음 빠르기: 앞으로 던져지며 상체가 먼저 넘어간다
       Up.set(0, 1, 0);
       X.crossVectors(vel, Up);
@@ -111,9 +147,9 @@ export function makeRagdoll({ body, head, group, shoes, base, skis, poles, home 
       X.normalize();
       for (let i = 0; i < P.length; i++) {
         W[i].copy(vel).add(t.crossVectors(X, d.subVectors(P[i], P[0])).multiplyScalar(-spin));
-        W[i].x += (Math.random() - 0.5) * 0.9;
-        W[i].y += (Math.random() - 0.5) * 0.5;
-        W[i].z += (Math.random() - 0.5) * 0.9;
+        W[i].x += (Math.random() - 0.5) * 0.2;
+        W[i].y += (Math.random() - 0.5) * 0.1;
+        W[i].z += (Math.random() - 0.5) * 0.2;
       }
       pose();
     },
@@ -131,13 +167,41 @@ export function makeRagdoll({ body, head, group, shoes, base, skis, poles, home 
       const N = P.length;
       while (acc >= H) {
         acc -= H;
+        for (const h of HN) h.set(0, 0, 0);
+        let vy0 = 0;
+        for (let i = 0; i < N; i++) vy0 += W[i].y / N;
         const drag = 1 - 0.35 * H,
-          calm = 1 - (time > 1.4 ? 3.2 : 0.5) * H;
+          calm = 1 - (time > 1.1 ? 4.5 : time > 0.6 ? 1.6 : 0.5) * H;
         for (let i = 0; i < N; i++) {
           W[i].y -= G0 * H;
           W[i].multiplyScalar(drag);
           Q[i].copy(P[i]);
           P[i].addScaledVector(W[i], H);
+        }
+        // 자세를 지키는 힘: 몸통은 단단히, 팔다리는 0.1초쯤 늦게 따라온다. 멈춰 누우면 천천히 힘을 뺀다
+        {
+          frame();
+          const bl = min(1, time / 0.45),
+            b2 = bl * bl * (3 - 2 * bl),
+            q0 = min(1, max(0, (time - 1.1) / 0.9)),
+            relax = q0 * q0 * (3 - 2 * q0);
+          c0.set(0, 0, 0);
+          c1.set(0, 0, 0);
+          for (let i = 0; i < N; i++) {
+            // 판을 신은 다리는 넘어질 때의 자세를 지킨다
+            const own = i > 15 || (base && i > 7 && i < 12);
+            TG[i].copy(T0[i]);
+            if (!own) TG[i].lerp(TUCK[i], b2);
+            TG[i].applyMatrix4(F);
+            c0.add(P[i]);
+            c1.add(TG[i]);
+          }
+          c0.sub(c1).multiplyScalar(1 / N);
+          for (let i = 0; i < N; i++) {
+            const core = i < 8 || i > 15,
+              k = core ? 0.16 * (1 - relax * 0.6) : 0.042 * (1 - relax * 0.975);
+            P[i].addScaledVector(d.copy(TG[i]).add(c0).sub(P[i]), k);
+          }
         }
         // 앞이 어느 쪽인가(무릎·팔꿈치가 거꾸로 꺾이지 않게)
         X.subVectors(P[5], P[4]);
@@ -193,14 +257,47 @@ export function makeRagdoll({ body, head, group, shoes, base, skis, poles, home 
         }
         for (let i = 0; i < N; i++) {
           W[i].subVectors(P[i], Q[i]).multiplyScalar(1 / H);
+          // 면에서 밀려난 만큼이 튀어 오르는 빠르기로 바뀌지 않게 한다
+          if (HN[i].lengthSq() > 0) {
+            const vn = W[i].dot(HN[i].normalize());
+            if (vn > 0.25) W[i].addScaledVector(HN[i], 0.25 - vn);
+          }
           const v = W[i].length();
           if (v > 32) W[i].multiplyScalar(32 / v);
         }
+        {
+          // 몸 전체가 위로 솟구치지 않는다
+          let vy = 0;
+          for (let i = 0; i < N; i++) vy += W[i].y / N;
+          const up = vy - max(vy0, 0.3);
+          if (up > 0) for (let i = 0; i < N; i++) W[i].y -= up;
+        }
         // 관절이 흐느적대지 않게 이웃끼리 빠르기를 나눈다
         for (const [i, j] of links) {
-          d.subVectors(W[j], W[i]).multiplyScalar(0.012);
+          d.subVectors(W[j], W[i]).multiplyScalar(time > 1.1 ? 0.05 : 0.02);
           W[i].add(d);
           W[j].sub(d);
+        }
+        // 온몸이 도는 빠르기를 줄인다(풍차처럼 돌지 않게)
+        {
+          vm.set(0, 0, 0);
+          c0.set(0, 0, 0);
+          for (let i = 0; i < N; i++) (vm.add(W[i]), c0.add(P[i]));
+          vm.multiplyScalar(1 / N);
+          c0.multiplyScalar(1 / N);
+          wm.set(0, 0, 0);
+          let I2 = 0;
+          for (let i = 0; i < N; i++) {
+            d.subVectors(P[i], c0);
+            I2 += d.lengthSq();
+            wm.add(t.subVectors(W[i], vm).cross(d).negate());
+          }
+          wm.multiplyScalar(1.5 / I2); // 대략의 각속도
+          const w = wm.length(),
+            lim = time < 0.5 ? 3.4 : 2.2, // 한 번 넘어져 미끄러지는 정도로만 돈다
+            cut = w > lim ? 1 - lim / w : 0,
+            k = min(1, cut + 2.2 * H);
+          for (let i = 0; i < N; i++) W[i].addScaledVector(t.crossVectors(wm, d.subVectors(P[i], c0)), -k);
         }
         if (calm < 1) for (let i = 0; i < N; i++) if (W[i].lengthSq() < 9) W[i].multiplyScalar(calm);
       }
@@ -211,7 +308,8 @@ export function makeRagdoll({ body, head, group, shoes, base, skis, poles, home 
   function rub(i, k) {
     d.subVectors(P[i], Q[i]);
     d.addScaledVector(n, -d.dot(n));
-    P[i].addScaledVector(d, -0.16 * k);
+    P[i].addScaledVector(d, -0.2 * k);
+    HN[i].add(n);
   }
   function safe(dir, bk) {
     // 뼈 방향과 등 방향이 나란하면 다른 쪽을 쓴다
@@ -222,7 +320,9 @@ export function makeRagdoll({ body, head, group, shoes, base, skis, poles, home 
     Up.subVectors(P[1], P[0]).normalize();
     Bk.crossVectors(X, Up).normalize();
     body.set(0, P[0], a.copy(P[0]).add(Up), Bk);
-    const hb = Bk.clone();
+    const hb = Bk.clone(),
+      hx = X.clone(),
+      leg = (d) => (abs(d.dot(hx)) > 0.9 ? hb : t.crossVectors(d, hx).normalize());
     X.subVectors(P[7], P[6]).normalize();
     Up.subVectors(P[2], P[1]).normalize();
     Bk.crossVectors(X, Up).normalize();
@@ -232,9 +332,9 @@ export function makeRagdoll({ body, head, group, shoes, base, skis, poles, home 
     for (let i = 0; i < 2; i++) {
       const s = i ? 1 : -1;
       d.subVectors(P[8 + i], P[4 + i]).normalize();
-      body.set(2 + i, P[4 + i], P[8 + i], safe(d, hb));
+      body.set(2 + i, P[4 + i], P[8 + i], leg(d));
       d.subVectors(P[10 + i], P[8 + i]).normalize();
-      const sh = body.set(4 + i, P[8 + i], P[10 + i], safe(d, hb));
+      const sh = body.set(4 + i, P[8 + i], P[10 + i], leg(d));
       if (shoes) {
         shoes[i].quaternion.copy(sh.quaternion);
         shoes[i].position.set(0, -0.085, -0.035).applyQuaternion(sh.quaternion).add(P[10 + i]);
@@ -323,7 +423,7 @@ export function makeTumble(obj, pts, com, k = 0.45, bounce = 0.25, fric = 0.55) 
         vel.multiplyScalar(1 - 0.15 * H);
         om.multiplyScalar(1 - (time > 1.6 ? 3 : 0.5) * H);
         const w0 = om.length();
-        if (w0 > 14) om.multiplyScalar(14 / w0);
+        if (w0 > 8) om.multiplyScalar(8 / w0);
         pos.addScaledVector(vel, H);
         dq.set(om.x * H * 0.5, om.y * H * 0.5, om.z * H * 0.5, 0).multiply(qt);
         qt.set(qt.x + dq.x, qt.y + dq.y, qt.z + dq.z, qt.w + dq.w).normalize();

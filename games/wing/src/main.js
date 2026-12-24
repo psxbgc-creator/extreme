@@ -561,7 +561,7 @@ function die(kind) {
     // 부딪힌 힘으로 튕겨 구른다(땅·나무·바위에 실제로 부딪힌다)
     const v = Math.min(G.v, 40) * (kind === 1 ? 0.42 : 0.2) * (kind === 1 ? 1 : -1),
       cg = Math.cos(G.gam);
-    fly.fell.start(_v.set(Math.sin(G.yaw) * cg * v, kind === 1 ? 4 : 1, -Math.cos(G.yaw) * cg * v), _w.set(-Math.cos(G.yaw) * 5, (Math.random() - 0.5) * 3, -Math.sin(G.yaw) * 5));
+    fly.fell.start(_v.set(Math.sin(G.yaw) * cg * v, kind === 1 ? 4 : 1, -Math.cos(G.yaw) * cg * v), _w.set(-Math.cos(G.yaw) * 2.2, (Math.random() - 0.5) * 1.2, -Math.sin(G.yaw) * 2.2));
   }
   G.cause =
     kind === 1
