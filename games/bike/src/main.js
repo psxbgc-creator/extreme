@@ -50,7 +50,11 @@ const kit = new Scenery(renderer, scene, camera, {
   fogFar: 930,
 });
 const course = new Course(scene, { low: mobile });
-const bike = new Bike();
+const bike = new Bike({ home: scene });
+const _v0 = new THREE.Vector3(),
+  _cv = new THREE.Vector3(),
+  _cb = new THREE.Vector3(),
+  crashHit = (p, r, n) => course.collide(p, r, n);
 scene.add(bike.root);
 
 // ---- 먼지와 공중의 빛 알갱이
@@ -262,6 +266,7 @@ function place(s) {
   G.v = 7 * SPD;
   G.vy = G.vyG = 0;
   G.ground = true;
+  bike.standUp();
   G.crash = 0;
   G.charge = 0;
   G.drown = 0;
@@ -310,6 +315,7 @@ function die(cause, S) {
   G.mode = "dead";
   G.deadT = 0;
   G.cause = cause;
+  const v0 = G.v;
   cam.shake = 0.6;
   thump(8);
   G.fall =
@@ -346,7 +352,12 @@ function die(cause, S) {
     }
   } else {
     G.crash = 1.3;
-    G.vy = G.ground ? 0 : Math.min(G.vy, 0);
+    const v = Math.min(v0, 13),
+      vy = G.ground ? 0 : G.vy,
+      dx = Math.sin(G.dir ?? G.yaw),
+      dz = -Math.cos(G.dir ?? G.yaw);
+    bike.crash(_cv.set(dx * v * 0.62, vy * 0.6 + 1.7, dz * v * 0.62), _cb.set(dx * v * 0.3, vy * 0.6 + 1.2, dz * v * 0.3), G.fall);
+    G.vy = 0;
     G.v = Math.min(G.v, 6);
     for (let n = 0; n < 36; n++) {
       const an = Math.random() * 6.28,
@@ -481,32 +492,15 @@ function step(dt) {
         1,
       );
   } else if (G.crash > 0) {
-    // 넘어짐: 옆으로 쓰러져 미끄러진다. 눕는 만큼 몸을 들어 올려 땅에 묻히지 않게 한다
+    // 넘어짐: 몸과 자전거는 물리가 굴린다. 카메라가 볼 자리만 몸을 따라간다
     G.crash -= dt;
     G.v *= 1 - dt * 3.5;
-    const fx = Math.sin(G.yaw),
-      fz = -Math.cos(G.yaw);
-    G.x += fx * G.v * dt;
-    G.z += fz * G.v * dt;
-    const hn = height(G.x, G.z),
-      gr =
-        (height(G.x + fx * 0.6, G.z + fz * 0.6) -
-          height(G.x - fx * 0.6, G.z - fz * 0.6)) /
-        1.2;
-    const side =
-      (height(G.x - fz * 0.4, G.z + fx * 0.4) -
-        height(G.x + fz * 0.4, G.z - fx * 0.4)) /
-      0.8;
-    G.roll += (G.fall * 1.42 + Math.atan(side) - G.roll) * Math.min(1, dt * 9);
-    G.pitch += (Math.atan(gr) - G.pitch) * Math.min(1, dt * 9);
-    const floor =
-      hn + 0.3 * Math.abs(Math.sin(G.roll - Math.atan(side))) + 0.03;
-    G.vy -= 22 * dt;
-    G.y += G.vy * dt;
-    if (G.y <= floor) {
-      G.y = floor;
-      G.vy = 0;
-    }
+    bike.crashStep(dt, crashHit);
+    const P = bike.rag.P[0],
+      k = Math.min(1, dt * 7);
+    G.x += (P.x - G.x) * k;
+    G.z += (P.z - G.z) * k;
+    G.y += (height(G.x, G.z) - G.y) * k;
     G.ground = true;
     if (G.crash <= 0.3) G.crash = 0.3; // 그대로 누워 있다
   } else {
@@ -734,8 +728,8 @@ function step(dt) {
   I.jumpWas = jump;
   // 자전거 자세
   const r = bike.root;
-  r.position.set(G.x, G.y, G.z);
-  r.rotation.set(
+  if (!bike.rag.on) r.position.set(G.x, G.y, G.z);
+  if (!bike.rag.on) r.rotation.set(
     G.pitch,
     -G.yaw,
     G.roll + clamp((G.skid || 0) * 0.5, -0.3, 0.3),
@@ -825,7 +819,7 @@ function step(dt) {
   U.uFocus.value.set(
     (_f.x * 0.5 + 0.5) * innerWidth * pr,
     (_f.y * 0.5 + 0.5) * innerHeight * pr,
-    camera.position.distanceTo(r.position),
+    camera.position.distanceTo(_v0.set(G.x, G.y, G.z)),
     innerHeight * pr * 0.3,
   );
   if (!title) kit.drive(clamp((-G.z - START) / (goalS() - START), 0, 1), dt);
@@ -1055,6 +1049,8 @@ function frame(now) {
 // 시험용: 화면 없이 빨리 감기
 const _dv = new THREE.Vector3();
 window.__mtb = {
+  rag: bike.rag,
+  crashHit,
   G,
   I,
   kit,

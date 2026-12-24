@@ -450,6 +450,7 @@ function makeSlide(scene, k) {
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute("aSD", new THREE.Float32BufferAttribute(sd, 2));
   geo.setIndex(idx);
+  geo.computeVertexNormals();
   const uT = { value: -1 };
   const fogU = () => THREE.UniformsUtils.clone(THREE.UniformsLib.fog);
   const mat = new THREE.ShaderMaterial({
@@ -467,7 +468,11 @@ function makeSlide(scene, k) {
     },
     vertexShader: `#include <common>
       #include <fog_pars_vertex>
-      attribute vec2 aSD; uniform float uT; uniform vec4 uP; uniform vec2 uLen; varying float vCover; varying vec3 vW; varying float vBase;
+      attribute vec2 aSD; uniform float uT; uniform vec4 uP; uniform vec2 uLen; varying float vCover; varying vec3 vW; varying float vBase; varying vec3 vNs; uniform float uSide;
+      // 눈더미의 두께(구간 거리, 옆 거리)
+      float pile(vec2 q, out float cov){ float tau = uT - (q.x - uLen.y) / uP.x, tail = 1.0 - smoothstep(uLen.x - 90.0, uLen.x - 10.0, q.x), inn = q.y - (max(uP.w, uP.z - uP.y * max(tau, 0.0)) + (1.0 - tail) * 90.0);
+        cov = smoothstep(1.0, 9.0, inn) * smoothstep(0.0, 0.7, tau); float ch = sin(q.x * 0.33 - uT * 3.0) * sin(q.y * 0.37 + uT * 2.2) * 0.5 + 0.5, lu = sin(q.x * 0.9 + q.y * 0.6 - uT * 4.0) * sin(q.y * 1.1 - q.x * 0.4 + uT * 3.0) * 0.5 + 0.5;
+        return cov * (1.6 + 2.4 * ch + 1.6 * lu * ch) + cov * 3.0 * exp(-inn * inn / 300.0); }
       void main(){
         float tau = uT - (aSD.x - uLen.y) / uP.x;
         float tail = 1.0 - smoothstep(uLen.x - 90.0, uLen.x - 10.0, aSD.x);
@@ -477,18 +482,19 @@ function makeSlide(scene, k) {
         float churn = sin(aSD.x * 0.33 - uT * 3.0) * sin(aSD.y * 0.37 + uT * 2.2) * 0.5 + 0.5;
         float lump = sin(aSD.x * 0.9 + aSD.y * 0.6 - uT * 4.0) * sin(aSD.y * 1.1 - aSD.x * 0.4 + uT * 3.0) * 0.5 + 0.5;
         vec3 p = position; p.y += cover * (1.6 + 2.4 * churn + 1.6 * lump * churn) + cover * 3.0 * exp(-inn * inn / 300.0);
+        { float c0, h0 = pile(aSD, c0); vec3 bn = normalize(normal); float hs = pile(aSD + vec2(0.8, 0.0), c0) - h0, hd = pile(aSD + vec2(0.0, 0.8), c0) - h0; vNs = normalize(bn / max(bn.y, 0.2) + vec3(-hd * uSide, 0.0, hs) / 0.8); }
         vCover = cover; vW = p; vBase = position.y;
         vec4 mvPosition = modelViewMatrix * vec4(p, 1.0); gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
     fragmentShader: `#include <common>
       #include <fog_pars_fragment>
-      uniform float uT; uniform float uSide; varying float vCover; varying vec3 vW; varying float vBase;
+      uniform float uT; uniform float uSide; varying float vCover; varying vec3 vW; varying float vBase; varying vec3 vNs;
       void main(){
         if (vCover < 0.03) discard;
         vec2 fl = vec2(uT * 2.2 * uSide, uT * 0.9);
         float n2 = fbm(vW.xz * 0.5 + fl * 1.6), n3 = vnoise(vW.xz * 2.2 + fl * 4.0);
-        vec3 N = normalize(cross(dFdx(vW), dFdy(vW))); if (N.y < 0.0) N = -N;
+        vec3 N = normalize(vNs); // 면마다 끊기지 않게 매끈한 법선을 쓴다
         N = normalize(N * 0.7 + vec3(0.0, 0.5, 0.0) + vec3(n2 - 0.5, 0.0, n3 - 0.5) * 0.6); // 조각난 면이 드러나지 않게 위쪽으로 고른다
         float dif = max(dot(N, uSunDir), 0.0), amb = 0.4 + 0.5 * dot(uHor, vec3(0.33));
         float blocks = smoothstep(0.38, 0.62, n2) * 0.65 + smoothstep(0.5, 0.8, n3) * 0.35;
@@ -525,12 +531,14 @@ function makeSlide(scene, k) {
     row(60, 12, 18, (r) => r * 1.0 + 22, 0.85);
   }
   const NP = PUFF.length,
-    sg = new THREE.SphereGeometry(1, 18, 12),
+    sg = new THREE.SphereGeometry(1, 30, 20),
     seeds = new Float32Array(NP);
   PUFF.forEach((o, i) => (seeds[i] = o.seed));
   sg.setAttribute("aSeed", new THREE.InstancedBufferAttribute(seeds, 1));
   const pmat = new THREE.ShaderMaterial({
     fog: true,
+    transparent: true,
+    depthWrite: false,
     uniforms: { ...fogU(), ...U, uT },
     vertexShader: `#include <common>
       #include <fog_pars_vertex>
@@ -561,12 +569,15 @@ function makeSlide(scene, k) {
         // 가장자리는 눈안개처럼 풀린다
         float fr = pow(1.0 - abs(dot(normalize(vN), normalize(cameraPosition - vW))), 2.2);
         c = mix(c, vec3(0.8, 0.85, 0.95) * lum, fr * 0.75);
-        gl_FragColor = vec4(c, 1.0);
+        // 껍데기로 보이지 않게: 윤곽은 옅어지고, 카메라 가까이에서는 눈안개로 풀린다
+        float nv = abs(dot(normalize(vN), normalize(cameraPosition - vW)));
+        gl_FragColor = vec4(c, smoothstep(0.08, 0.62, nv + (n1 - 0.5) * 0.5) * smoothstep(7.0, 26.0, length(cameraPosition - vW)));
         #include <fog_fragment>
       }`,
   });
   const puffs = new THREE.InstancedMesh(sg, pmat, NP);
   puffs.frustumCulled = false;
+  puffs.renderOrder = 4;
   puffs.visible = false;
   scene.add(puffs);
 

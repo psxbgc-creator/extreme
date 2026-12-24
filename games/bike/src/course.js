@@ -1,5 +1,6 @@
 // 끝없는 내리막 산길: 높이 함수 하나(h)를 물리와 화면이 같이 쓴다. 지형·나무·풀·바위를 구간(chunk) 단위로 만들고 재활용한다.
 import * as THREE from "three";
+import { pushGround, pushPost } from "../../../engine/ragdoll.js";
 import { lit, U, rockHook, groundDetail } from "../../../engine/scenery.js";
 import { spruce, boulder, cover } from "../../../engine/props.js";
 import {
@@ -158,6 +159,7 @@ const PAL = {
   gravel: C("#8e897f"),
 };
 
+const abs2 = (x, z) => x * x + z * z;
 export class Course {
   constructor(scene, opt = {}) {
     this.scene = scene;
@@ -1009,6 +1011,26 @@ export class Course {
     U.uNear.value.set(px, pz, R, 0);
   }
   // 부딪힌 장애물이 있으면 true
+  // 넘어진 몸이 부딪힐 나무·바위들(줄기·돌은 선 원기둥으로 본다)
+  collide(p, r, n) {
+    let hit = pushGround(p, r, height, n);
+    for (let i = this.cur - 1; i <= this.cur + 1; i++) {
+      const ch = this.chunks.get(i);
+      if (!ch) continue;
+      const c = ch.col;
+      for (let k = 0; k < c.length; k += 3) {
+        const dx = c[k] - p.x,
+          dz = c[k + 1] - p.z,
+          R = c[k + 2],
+          rr = R + r;
+        if (dx * dx + dz * dz > rr * rr) continue;
+        if (pushPost(p, r, c[k], c[k + 1], R, ground(c[k], c[k + 1]) + (R > 0.55 ? R * 1.1 : 9), n)) hit = true;
+      }
+    }
+    const S = secAt(-p.z);
+    if (S) for (const k of S.rocks) if (abs2(k.x - p.x, k.z - p.z) < (k.r + r) ** 2 && pushPost(p, r, k.x, k.z, k.r * 0.86, ground(k.x, k.z) + k.r * 0.75, n)) hit = true;
+    return hit;
+  }
   hit(x, z, rad) {
     for (let i = this.cur - 1; i <= this.cur + 1; i++) {
       const ch = this.chunks.get(i);

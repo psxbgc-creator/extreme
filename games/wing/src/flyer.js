@@ -1,5 +1,7 @@
 // 윙슈트를 입은 사람: 엎드려 팔다리를 벌린 한 자세를 거리 함수로 빚는다(머리가 -z, 등이 +y). 팔과 몸통 사이, 다리 사이에 날개 천.
 import * as THREE from "three";
+import { makeHead, orient } from "../../../engine/body.js";
+import { makeTumble } from "../../../engine/ragdoll.js";
 import { lit, rim } from "../../../engine/scenery.js";
 import { sd, meshSDF } from "../../../engine/sdf.js";
 
@@ -109,27 +111,7 @@ export function makeFlyer() {
   const body = W(body0),
     wingA = W(wingA0),
     wingL = W(wingL0);
-  const head = W((x, y, z) =>
-    sd.smin(
-      sd.ell(x, y, z, 0, 0.082, -0.6, 0.128, 0.126, 0.15),
-      sd.cap(x, y, z, 0, 0.0, -0.42, 0, 0.05, -0.52, 0.066, 0.064),
-      0.03,
-    ),
-  );
-  // 얼굴 아래를 가리는 마스크, 고글 테와 렌즈(얼굴은 만들지 않는다)
-  const mask = W((x, y, z) =>
-    sd.smin(
-      sd.ell(x, y, z, 0, 0.02, -0.655, 0.088, 0.07, 0.095),
-      sd.ell(x, y, z, 0, 0.005, -0.74, 0.03, 0.03, 0.03),
-      0.02,
-    ),
-  );
-  const visor = W((x, y, z) =>
-    sd.ell(x, y, z, 0, 0.058, -0.705, 0.108, 0.058, 0.06),
-  );
-  const lens = W((x, y, z) =>
-    sd.ell(x, y, z, 0, 0.058, -0.722, 0.094, 0.045, 0.05),
-  );
+  const neck = W((x, y, z) => sd.cap(x, y, z, 0, 0.0, -0.4, 0, 0.05, -0.5, 0.075, 0.066));
   const pack = W((x, y, z) =>
     sd.smin(
       sd.box(x, y, z, 0, 0.165, -0.04, 0.14, 0.06, 0.26, 0.055),
@@ -183,10 +165,7 @@ export function makeFlyer() {
     [body, K.suit],
     [wingA, K.wing],
     [wingL, K.wing],
-    [head, K.helmet],
-    [mask, K.mask],
-    [visor, K.visor],
-    [lens, K.lens],
+    [neck, K.mask],
     [pack, K.pack],
     [hand, K.glove],
     [cuff, K.strap],
@@ -247,18 +226,13 @@ export function makeFlyer() {
       if (yy < -0.034) return K.sole;
       if (z < 1.3 && abs(z - 1.275) < 0.012) return K.stripe;
     }
-    if (c === K.helmet) {
-      const yy = y - arch(z) - anh(x);
-      if (abs(yy - 0.062) < 0.02 && z > -0.69) return K.strap; // 고글 끈
-    }
-    if (c === K.helmet && abs(x) < 0.022) return K.suit;
     return c;
   };
   const geo = meshSDF(
     f,
     [-1.12, -0.36, -0.82],
     [1.12, 0.52, 1.54],
-    0.0165,
+    0.0145,
     col,
   );
   const mesh = new THREE.Mesh(
@@ -474,5 +448,36 @@ export function makeFlyer() {
   lamp(0xff2a1a, 9, -0.98, -0.08, -0.03);
   lamp(0x22ff55, 8, 0.98, -0.08, -0.03);
   const strobe = lamp(0xffffff, 10, 0, 0.16, 0.3);
-  return { root, mesh, chute, canopy, lines, slider, lamps, strobe };
+  // 머리: 풀페이스 헬멧. 엎드린 채 고개를 들어 가는 쪽을 본다
+  const hd = makeHead({
+    head: "full",
+    colors: { helmet: K.helmet, helmet2: K.suit, jacket: K.suit, lens: 0x2b6f9e, lens2: 0xff8a3c, mask: 0x1c1f24, cuff: 0x1c1f24, peak: false },
+  });
+  hd.scale.setScalar(0.98);
+  orient(hd, new THREE.Vector3(0, 0.045, -0.5), new THREE.Vector3(0, 0.045 + 0.8, -0.5 - 0.6), new THREE.Vector3(0, 0.6, 0.8));
+  mesh.add(hd);
+  const T = 1.22,
+    fell = makeTumble(
+      root,
+      [
+        [0, 0.17, -0.74, 0.2],
+        [0, 0, -0.42, 0.2],
+        [0, 0, 0.05, 0.19],
+        [0, 0.02, 0.45, 0.17],
+        [0.62, -0.06, -0.26, 0.09],
+        [-0.62, -0.06, -0.26, 0.09],
+        [1.02, -0.12, 0, 0.06],
+        [-1.02, -0.12, 0, 0.06],
+        [0.28, 0.08, 0.86, 0.11],
+        [-0.28, 0.08, 0.86, 0.11],
+        [0.48, 0.2, 1.42, 0.08],
+        [-0.48, 0.2, 1.42, 0.08],
+        [0, 0.2, 0.0, 0.1],
+      ].map(([x, y, z, r]) => [x * T, y * T, z * T, r * T]),
+      [0, 0, 0.1],
+      0.75,
+      0.25,
+      0.5,
+    );
+  return { root, mesh, fell, chute, canopy, lines, slider, lamps, strobe };
 }

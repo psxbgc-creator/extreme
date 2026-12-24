@@ -163,6 +163,8 @@ export function makeBoat() {
   hullMesh.castShadow = true;
   const OUTFIT = {
     key: "kayak",
+    head: "water",
+    legs: false, // 다리는 배 안에 있다(덮개를 뚫고 나오지 않게 빚지 않는다)
     pack: false,
     hood: false,
     vest: true,
@@ -173,8 +175,8 @@ export function makeBoat() {
       pants: K.skirt,
       pants2: K.dark,
       helmet: K.helmet,
-      lens: 0x2a3340,
-      lens2: 0x4a5a70,
+      lens: 0x2c5f8a,
+      lens2: 0x5fd0c0,
       mask: 0x1d3f6e,
       vest: K.pfd,
       vest2: K.pfd2,

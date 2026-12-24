@@ -13,10 +13,12 @@ import {
   UPPER as BU,
   FORE as BF,
 } from "../../../engine/body.js";
+import { makeRagdoll, makeTumble } from "../../../engine/ragdoll.js";
 
 // 라이더 옷차림(다운힐): 긴소매 저지·긴 바지·장갑·풀페이스 헬멧과 고글. 몸은 공용 몸을 그대로 쓴다(팔다리 길이가 자전거 치수와 같다)
 const OUTFIT = {
   key: "dh",
+  head: "full",
   hood: false,
   colors: {
     jacket: 0x1b97ab,
@@ -582,7 +584,40 @@ export class Bike {
     this._hip = new THREE.Vector3();
     this._sh = new THREE.Vector3();
     this._bk = new THREE.Vector3();
+    // 넘어짐: 사람은 관절 점, 자전거는 바퀴 테·손잡이·안장·페달 끝이 닿는 굳은 물체
+    const hw = this.road ? 0.23 : 0.36,
+      pts = [
+        [-hw, 1.08, -0.4, 0.035],
+        [hw, 1.08, -0.4, 0.035],
+        [0, 0.96, 0.27, 0.05],
+        [-0.17, 0.34, 0.1, 0.03],
+        [0.17, 0.34, 0.1, 0.03],
+      ];
+    for (const z of [0.58, -0.58]) for (let i = 0; i < 10; i++) pts.push([0, 0.36 + Math.sin((i / 10) * 6.2832) * 0.335, z + Math.cos((i / 10) * 6.2832) * 0.335, 0.03]);
+    this.fell = makeTumble(root, pts, [0, 0.52, 0.02], 0.46, 0.2, 0.5);
+    this.rag = makeRagdoll({ body: this.body, head: this.hd, group: R, shoes: this.shoe, home: opt.home });
     this.update(0, { speed: 0, steer: 0, crouch: 0, pedal: false, air: false });
+  }
+  // 넘어진다: 사람은 튕겨 나가 구르고 자전거는 따로 쓰러진다. v: 부딪히기 직전 빠르기(사람), vb: 자전거의 빠르기
+  crash(v, vb, side) {
+    const w = this._w || (this._w = new THREE.Vector3());
+    w.set(-vb.z, 0, vb.x).normalize().multiplyScalar(-1.5); // 앞으로 고꾸라지는 힘
+    this.fell.start(vb, w.add(this._a.copy(vb).setY(0).normalize().multiplyScalar(side * 3.2)));
+    this.side = side;
+    this.rag.start(v, 2.2);
+  }
+  crashStep(dt, collide) {
+    // 두 바퀴로 곧게 선 채 멈추지 않는다: 서 있는 동안은 옆으로 기우는 힘을 준다
+    const q = this.root.quaternion,
+      upY = 1 - 2 * (q.x * q.x + q.z * q.z);
+    if (upY > 0.45) this.fell.om.addScaledVector(this._a.set(0, 0, -1).applyQuaternion(q), this.side * 9 * dt);
+    this.fell.step(dt, collide);
+    this.rag.step(dt, collide);
+  }
+  standUp() {
+    this.rag.reset();
+    this.fell.reset();
+    this.root.quaternion.identity();
   }
   update(dt, s) {
     this.spin += (s.speed * dt) / 0.37;
@@ -600,6 +635,7 @@ export class Bike {
     this.crank.rotation.x = -this.phi;
     this.pedals[0].rotation.x = this.pedals[1].rotation.x = this.phi;
     this.crouch += (s.crouch - this.crouch) * Math.min(1, dt * 14);
+    if (this.rag.on) return; // 넘어지면 몸은 물리(ragdoll)가 움직인다
     // 자세: 내리막일수록 엉덩이를 뒤로 빼고 몸을 낮춘다. 페달을 밟으면 골반이 좌우로 흔들리고 어깨는 반대로. 거친 땅에서는 팔다리로 받아 낸다.
     this.t = (this.t || 0) + dt;
     this.dh =

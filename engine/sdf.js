@@ -74,37 +74,33 @@ export function blend(parts, k) {
 }
 
 const _c = new THREE.Color();
-// 색이 바뀌는 자리의 삼각형만 잘게 나눈다. 띠와 이음선이 톱니가 아니라 또렷한 선으로 보인다(이웃 삼각형도 맞춰 나눠 틈이 없다)
+// 한 번 나누기: 색이 갈리거나, 가운데에 다른 색의 가는 선이 지나가는 변을 반으로 나눈다(이웃 삼각형도 맞춰 나눠 틈이 없다)
 function refine(pos, nor, hex, shade, idx, col) {
   const mid = new Map(),
+    seen = new Set(),
     key = (a, b) => (a < b ? a * 1e6 + b : b * 1e6 + a);
-  for (let t = 0; t < idx.length; t += 3) {
-    const a = idx[t],
-      b = idx[t + 1],
-      c = idx[t + 2];
-    if (hex[a] === hex[b] && hex[b] === hex[c]) continue;
-    for (const [p, q] of [
-      [a, b],
-      [b, c],
-      [c, a],
-    ]) {
-      const k = key(p, q);
-      if (mid.has(k)) continue;
-      const m = (P, o) => (P[p * 3 + o] + P[q * 3 + o]) / 2,
-        x = m(pos, 0),
-        y = m(pos, 1),
-        z = m(pos, 2),
-        nx = m(nor, 0),
-        ny = m(nor, 1),
-        nz = m(nor, 2),
-        l = 1 / (Math.hypot(nx, ny, nz) || 1);
-      mid.set(k, hex.length);
-      pos.push(x, y, z);
-      nor.push(nx * l, ny * l, nz * l);
-      hex.push(col(x, y, z));
-      shade.push((shade[p] + shade[q]) / 2);
+  const add = (p, q, k, c) => {
+    const m = (P, o) => (P[p * 3 + o] + P[q * 3 + o]) / 2,
+      nx = m(nor, 0),
+      ny = m(nor, 1),
+      nz = m(nor, 2),
+      l = 1 / (Math.hypot(nx, ny, nz) || 1);
+    mid.set(k, hex.length);
+    pos.push(m(pos, 0), m(pos, 1), m(pos, 2));
+    nor.push(nx * l, ny * l, nz * l);
+    hex.push(c);
+    shade.push((shade[p] + shade[q]) / 2);
+  };
+  for (let t = 0; t < idx.length; t += 3)
+    for (let e = 0; e < 3; e++) {
+      const p = idx[t + e],
+        q = idx[t + ((e + 1) % 3)],
+        k = key(p, q);
+      if (seen.has(k)) continue;
+      seen.add(k);
+      const c = col((pos[p * 3] + pos[q * 3]) / 2, (pos[p * 3 + 1] + pos[q * 3 + 1]) / 2, (pos[p * 3 + 2] + pos[q * 3 + 2]) / 2);
+      if (hex[p] !== hex[q] || c !== hex[p]) add(p, q, k, c);
     }
-  }
   const out = [];
   for (let t = 0; t < idx.length; t += 3) {
     let a = idx[t],
@@ -125,15 +121,108 @@ function refine(pos, nor, hex, shade, idx, col) {
   }
   return out;
 }
+// 색 경계를 자른다: 색이 갈리는 변에서 정확히 바뀌는 자리를 찾아 삼각형을 그 선대로 가르고, 양쪽에 제 색을 준다.
+// 꼭짓점 색이 번지거나 톱니가 지지 않고 띠·솔기·렌즈 테두리가 칼로 자른 듯 또렷해진다.
+function cut(pos, nor, hex, shade, idx, col) {
+  const at = new Map(),
+    dup = new Map(),
+    key = (a, b) => (a < b ? a * 2e6 + b : b * 2e6 + a);
+  const cross = (p, q) => {
+    const k = key(p, q);
+    if (at.has(k)) return at.get(k);
+    if (p > q) [p, q] = [q, p];
+    let lo = 0,
+      hi = 1;
+    const cp = hex[p],
+      g = (t, o) => pos[p * 3 + o] + (pos[q * 3 + o] - pos[p * 3 + o]) * t;
+    for (let i = 0; i < 6; i++) {
+      const m = (lo + hi) / 2;
+      if (col(g(m, 0), g(m, 1), g(m, 2)) === cp) lo = m;
+      else hi = m;
+    }
+    const t = Math.min(0.97, Math.max(0.03, (lo + hi) / 2)),
+      v = [g(t, 0), g(t, 1), g(t, 2), 0, 0, 0, shade[p] + (shade[q] - shade[p]) * t];
+    for (let o = 0; o < 3; o++) v[3 + o] = nor[p * 3 + o] + (nor[q * 3 + o] - nor[p * 3 + o]) * t;
+    const l = 1 / (Math.hypot(v[3], v[4], v[5]) || 1);
+    v[3] *= l;
+    v[4] *= l;
+    v[5] *= l;
+    v.k = k;
+    at.set(k, v);
+    return v;
+  };
+  const put = (v, c) => {
+    const k = v.k + ":" + c;
+    if (dup.has(k)) return dup.get(k);
+    const id = hex.length;
+    pos.push(v[0], v[1], v[2]);
+    nor.push(v[3], v[4], v[5]);
+    hex.push(c);
+    shade.push(v[6]);
+    dup.set(k, id);
+    return id;
+  };
+  const out = [];
+  let mk = -1;
+  for (let t = 0; t < idx.length; t += 3) {
+    let a = idx[t],
+      b = idx[t + 1],
+      c = idx[t + 2];
+    const A = hex[a],
+      B = hex[b],
+      D = hex[c];
+    if (A === B && B === D) {
+      out.push(a, b, c);
+      continue;
+    }
+    if (A !== B && B !== D && A !== D) {
+      // 세 색이 만나는 곳: 가운데에서 셋으로 가른다
+      const x = cross(a, b),
+        y = cross(b, c),
+        z = cross(c, a),
+        m = [];
+      for (let o = 0; o < 7; o++) m.push((x[o] + y[o] + z[o]) / 3);
+      m.k = mk--;
+      const f = (v, p, q, C) => out.push(v, put(p, C), put(m, C), v, put(m, C), put(q, C));
+      f(a, x, z, A);
+      f(b, y, x, B);
+      f(c, z, y, D);
+      continue;
+    }
+    // 혼자 다른 꼭짓점이 a 에 오게 돌린다
+    while (hex[b] !== hex[c]) [a, b, c] = [b, c, a];
+    const x = cross(a, b),
+      z = cross(a, c),
+      C1 = hex[a],
+      C2 = hex[b];
+    out.push(a, put(x, C1), put(z, C1));
+    const x2 = put(x, C2),
+      z2 = put(z, C2);
+    out.push(x2, b, c, x2, c, z2);
+  }
+  return out;
+}
 // f(x,y,z) < 0 이 안쪽. lo/hi: 범위, cell: 칸 크기, col(x,y,z): 색(hex) — 없으면 흰색. 오목한 곳은 조금 어둡게 굽는다.
-export function meshSDF(f, lo, hi, cell, col, fine = 2) {
+export function meshSDF(f, lo, hi, cell, col, fine = 1) {
   const nx = Math.ceil((hi[0] - lo[0]) / cell) + 1,
     ny = Math.ceil((hi[1] - lo[1]) / cell) + 1,
     nz = Math.ceil((hi[2] - lo[2]) / cell) + 1;
   const V = new Float32Array(nx * ny * nz),
     at = (i, j, k) => i + nx * (j + ny * k);
-  for (let k = 0; k < nz; k++)
-    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) V[at(i, j, k)] = f(lo[0] + i * cell, lo[1] + j * cell, lo[2] + k * cell);
+  // 4×4×4 칸 덩어리의 가운데를 먼저 재고, 겉면에서 먼 덩어리는 자세히 재지 않는다(빚는 시간이 몇 배 줄어든다)
+  const BL = 4,
+    far = cell * BL * 0.5 * 1.7321 * 1.5;
+  for (let k0 = 0; k0 < nz; k0 += BL)
+    for (let j0 = 0; j0 < ny; j0 += BL)
+      for (let i0 = 0; i0 < nx; i0 += BL) {
+        const c = f(lo[0] + (i0 + 1.5) * cell, lo[1] + (j0 + 1.5) * cell, lo[2] + (k0 + 1.5) * cell),
+          skip = Math.abs(c) > far,
+          k1 = Math.min(nz, k0 + BL),
+          j1 = Math.min(ny, j0 + BL),
+          i1 = Math.min(nx, i0 + BL);
+        for (let k = k0; k < k1; k++)
+          for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) V[at(i, j, k)] = skip ? c : f(lo[0] + i * cell, lo[1] + j * cell, lo[2] + k * cell);
+      }
   const id = new Int32Array(nx * ny * nz).fill(-1),
     pos = [];
   const E = [
@@ -246,17 +335,19 @@ export function meshSDF(f, lo, hi, cell, col, fine = 2) {
   let N2 = Array.from(nor),
     S2 = Array.from(shade),
     I2 = idx;
-  // 색 경계만 잘게 나눈다. 무늬가 온몸에 퍼진 물체(깍두기 바퀴 등)는 면이 몇 배로 불어나므로 한도에서 멈춘다
-  if (col)
+  // 색 경계 다듬기. fine: 가는 선을 살리려고 먼저 나누는 횟수(무늬가 온몸에 퍼진 물체는 면이 불어나므로 한도에서 멈춘다)
+  if (col) {
     for (let k = 0, base = I2.length; k < fine; k++) {
       const keep = [pos.length, N2.length, hex.length, S2.length],
         r = refine(pos, N2, hex, S2, I2, col);
-      if (r.length > base * 1.8) {
+      if (r.length > base * 1.7) {
         [pos, N2, hex, S2].forEach((l, i) => (l.length = keep[i]));
         break;
       }
       I2 = r;
     }
+    I2 = cut(pos, N2, hex, S2, I2, col);
+  }
   const n2 = pos.length / 3,
     colr = new Float32Array(n2 * 3);
   for (let v = 0; v < n2; v++) {
@@ -270,5 +361,6 @@ export function meshSDF(f, lo, hi, cell, col, fine = 2) {
   g.setAttribute('normal', new THREE.Float32BufferAttribute(N2, 3));
   g.setAttribute('color', new THREE.BufferAttribute(colr, 3));
   g.setIndex(I2);
+  g.userData.hex = hex; // 꼭짓점마다의 원래 색(재질을 나눌 때 쓴다)
   return g;
 }

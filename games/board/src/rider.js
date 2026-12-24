@@ -1,6 +1,7 @@
 // 타는 사람(보드/스키): 몸과 머리는 엔진의 공용 몸(engine/body.js)을 쓰고, 여기서는 판·부츠·폴과 자세만 만든다.
 // 앞이 -z, 위가 +y. 보드는 몸이 +x(발끝 쪽)를 보고, 스키는 정면(-z)을 본다.
 import * as THREE from "three";
+import { makeRagdoll } from "../../../engine/ragdoll.js";
 import { sd } from "../../../engine/sdf.js";
 import {
   orient,
@@ -210,7 +211,7 @@ const pole = () =>
 const V = () => new THREE.Vector3();
 const ZAX = new THREE.Vector3(0, 0, 1),
   _q = new THREE.Quaternion();
-export function makeRider(kind = "board") {
+export function makeRider(kind = "board", home) {
   const root = new THREE.Group(), // 위치·방향
     tilt = new THREE.Group(), // 비탈 기울기·몸 기울임
     rig = new THREE.Group(); // 뼈대(발판 기준)
@@ -241,6 +242,7 @@ export function makeRider(kind = "board") {
     pl = V(),
     t1 = V(),
     t2 = V();
+  const rag = makeRagdoll({ body, head: hd, group: rig, base, skis: ski, poles, home });
   const S = {
     c: 0.2,
     edge: 0,
@@ -296,6 +298,7 @@ export function makeRider(kind = "board") {
   const _p2 = V();
   // st: { steer(-1..1, 판 기준), tuck, air, airT, land(0..1), speed(0..1), t, stumble }
   function update(dt, st) {
+    if (rag.on) return; // 넘어지면 물리(ragdoll)가 움직인다
     const k = min(1, dt * 9);
     // 날을 바꾸는 순간(좌우가 뒤집힐 때) 몸이 잠깐 펴졌다가 다시 눌러 앉는다 — 온몸이 한 박자로 움직이게
     const de = (st.steer - S.pe) / max(dt, 1e-3);
@@ -488,5 +491,5 @@ export function makeRider(kind = "board") {
     t: 0,
     stumble: 0,
   });
-  return { root, tilt, rig, base, kind, update };
+  return { root, tilt, rig, base, kind, update, rag };
 }

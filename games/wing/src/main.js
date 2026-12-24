@@ -72,13 +72,15 @@ const dust = (() => {
       uPx: { value: 600 },
       uCol: { value: new THREE.Vector3(0.62, 0.5, 0.38) },
     },
-    vertexShader: `attribute vec3 aData; attribute float aTint; varying float vT; uniform float uPx; uniform vec3 uSunDir; varying float vA; varying float vPh;
+    vertexShader: `attribute vec3 aData; attribute float aTint; varying float vT; varying float vR; uniform float uPx; uniform vec3 uSunDir; varying float vA; varying float vPh;
       void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;
         gl_PointSize = aData.y * (0.5 + aData.x * 2.6) * uPx / max(-mv.z, 0.5);
-        vT = aTint; vA = aData.z * pow(1.0 - aData.x, 1.4) * smoothstep(0.0, 0.08, aData.x);
+        vR = fract(aData.y * 91.7 + aData.z * 53.1); vT = aTint; vA = aData.z * pow(1.0 - aData.x, 1.4) * smoothstep(0.0, 0.08, aData.x);
         vPh = pow(max(dot(normalize(position - cameraPosition), uSunDir), 0.0), 3.0); }`,
-    fragmentShader: `precision highp float; uniform vec3 uCol; uniform vec3 uGlow; uniform vec3 uHor; varying float vA; varying float vPh; varying float vT;
-      void main(){ vec2 q = gl_PointCoord - 0.5; float r = dot(q, q) * 4.0; float a = smoothstep(1.0, 0.0, r); a *= a;
+    fragmentShader: `precision highp float; uniform vec3 uCol; uniform vec3 uGlow; uniform vec3 uHor; varying float vA; varying float vPh; varying float vT; varying float vR;
+      float hh(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      float nz(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(hh(i), hh(i+vec2(1,0)), f.x), mix(hh(i+vec2(0,1)), hh(i+vec2(1,1)), f.x), f.y); }
+      void main(){ vec2 q = gl_PointCoord - 0.5; float r = dot(q, q) * 4.0; float a = smoothstep(1.0, 0.0, r); a *= a; float cl = nz(q * 5.0 + vR * 50.0) * 0.6 + nz(q * 12.0 + vR * 90.0) * 0.4; a *= smoothstep(0.3, 0.75, cl) * 0.7; // 가닥진 먼지
         vec3 c = uCol * (uHor * 0.55 + 0.10) + uGlow * vPh * 0.35; c = mix(c, vec3(0.82, 0.90, 0.94) * (uHor * 0.5 + 0.45), vT); gl_FragColor = vec4(c, a * vA); }`,
   });
   const pts = new THREE.Points(g, m);
@@ -417,6 +419,7 @@ function newRun() {
   rec.runs = (rec.runs || 0) + 1;
   G.seed = Q.has("seed") ? +Q.get("seed") : (Math.random() * 1e9) | 0 || 1;
   course.reset(G.seed);
+  fly.fell.reset();
   place(START);
   Object.assign(G, {
     gauge: 0,
@@ -544,6 +547,8 @@ function whoosh(f, len) {
   s.stop(t + len + 0.05);
 }
 
+const _w = new THREE.Vector3(),
+  fallHit = (p, r, n) => course.collide(p, r, n);
 function die(kind) {
   if (G.mode === "title") {
     place(START);
@@ -552,6 +557,12 @@ function die(kind) {
   if (G.mode !== "run") return;
   G.mode = "dead";
   G.deadT = 0;
+  {
+    // 부딪힌 힘으로 튕겨 구른다(땅·나무·바위에 실제로 부딪힌다)
+    const v = Math.min(G.v, 40) * (kind === 1 ? 0.42 : 0.2) * (kind === 1 ? 1 : -1),
+      cg = Math.cos(G.gam);
+    fly.fell.start(_v.set(Math.sin(G.yaw) * cg * v, kind === 1 ? 4 : 1, -Math.cos(G.yaw) * cg * v), _w.set(-Math.cos(G.yaw) * 5, (Math.random() - 0.5) * 3, -Math.sin(G.yaw) * 5));
+  }
   G.cause =
     kind === 1
       ? "땅에 부딪혔다"
@@ -658,12 +669,11 @@ function step(dt) {
     // 떨어져 구른다
     G.deadT += dt;
     G.v *= 1 - dt * 2.5;
-    G.gam += (-1.2 - G.gam) * Math.min(1, dt * 2);
-    const gy = ground(G.x, G.z) + 0.5;
-    G.x += Math.sin(G.yaw) * G.v * dt * 0.6;
-    G.z -= Math.cos(G.yaw) * G.v * dt * 0.6;
-    G.y = Math.max(gy, G.y - (6 + G.deadT * 20) * dt);
-    G.spin += dt * 7 * Math.max(0, 1 - G.deadT);
+    G.gam += (-0.1 - G.gam) * Math.min(1, dt * 2);
+    fly.fell.step(dt, fallHit);
+    G.x = fly.fell.pos.x;
+    G.y = fly.fell.pos.y;
+    G.z = fly.fell.pos.z;
     if (G.deadT > 1.4 && !document.body.classList.contains("over"))
       showOver(false);
   } else if (G.mode === "chute" || G.mode === "land") {
@@ -914,7 +924,7 @@ function step(dt) {
   }
   // 몸 자세
   const r = fly.root;
-  r.position.set(G.x, G.y, G.z);
+  if (!fly.fell.on) r.position.set(G.x, G.y, G.z);
   const chute = G.mode === "chute" || G.mode === "land";
   if (chute) {
     G.chuteT += dt;
@@ -939,7 +949,7 @@ function step(dt) {
     fly.lines.material.opacity = 0.75 * (1 - fe * 0.6);
     fly.lines.scale.copy(fly.canopy.scale);
   }
-  r.rotation.set(
+  if (!fly.fell.on) r.rotation.set(
     chute ? G.pit : G.gam + (G.mode === "dead" ? G.spin : 0),
     -G.yaw,
     -G.roll -
@@ -1001,6 +1011,7 @@ function step(dt) {
     G.z + fz * cg * 26,
   );
   if (G.mode === "land") camera.lookAt(G.x, G.y + 1.6, G.z);
+  if (G.mode === "dead") camera.lookAt(G.x, G.y + 0.4, G.z); // 구르는 몸을 본다
   const fov =
     (port ? 86 : 70) +
     clamp((G.v - 45) * 0.45, -6, 14) +
