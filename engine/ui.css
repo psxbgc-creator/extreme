@@ -1,0 +1,18 @@
+/* 여섯 게임이 함께 쓰는 화면 규칙. tools/build.mjs 가 게임마다 </head> 앞에 넣는다 */
+#opts { max-width: calc(100vw - 24px); flex-wrap: wrap; justify-content: flex-end; }
+#opts button, #home, .go, .go2 { white-space: nowrap; }
+.btn { line-height: 1.15; padding: 2px; box-sizing: border-box; }
+#over .row { gap: 12px; }
+#over .row b { white-space: nowrap; }
+#over .card { box-sizing: border-box; max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); overflow-y: auto; }
+/* 낮은 가로 화면(휴대폰을 눕혔을 때): 결과 카드를 넓고 낮게 — 기록은 두 줄로, 위쪽 단추는 감춘다(다시 하기·게임 고르기는 카드 안에 있다) */
+@media (max-height: 480px) and (orientation: landscape) {
+  body.over #opts { display: none; }
+  #over .card { width: min(88vw, 540px); padding: 12px 22px 14px; display: grid; grid-template-columns: 1fr 1fr; column-gap: 26px; }
+  #over h2, #over .big, #over .new, #over .best, #over .card > .go, #over .card > div:not(.row):not(.big) { grid-column: 1 / -1; justify-self: center; }
+  #over h2 { font-size: 21px; margin: 0 0 2px; }
+  #over .big { font-size: 34px; margin: 0 0 4px; line-height: 1.1; }
+  #over .row { padding: 5px 0; }
+  #over .new, #over .best { margin: 4px 0 0; }
+  #over .go { margin-top: 10px; padding: 9px 22px; font-size: 15px; }
+}

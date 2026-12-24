@@ -230,9 +230,9 @@ function bodyGeometry(outfit = {}) {
     Math.exp(-((y - 1.2) ** 2) / 0.014); // 허리 주름
   const foldE = (t) => 0.004 * sin(t * 60) * Math.exp(-((t - 0.5) ** 2) / 0.03); // 팔꿈치·무릎 주름
   const P = [
-    [(x, y, z) => sd.ell(x, y, z, 0, 1.03, 0.01, 0.172 * W, 0.14, 0.148 * W), K.pants],
+    [(x, y, z) => sd.ell(x, y, z, 0, 1.03, SHORTS ? -0.004 : 0.01, (SHORTS ? 0.156 : 0.172) * W, 0.14, (SHORTS ? 0.118 : 0.148) * W), K.pants],
     [
-      (x, y, z) => sd.ell(x, y, z, 0, ty(1.07), 0, 0.18 * W, 0.095, 0.154 * W),
+      (x, y, z) => sd.ell(x, y, z, 0, ty(1.07), 0, (SHORTS ? 0.158 : 0.18) * W, 0.095, (SHORTS ? 0.12 : 0.154) * W),
       K.jacket,
     ], // 재킷 밑단(퍼진다)
     [
@@ -329,7 +329,7 @@ function bodyGeometry(outfit = {}) {
     // 다리
     [
       (x, y, z) =>
-        sd.cap(abs(x), y, z, ...J.hip, ...J.knee, 0.113 * W, 0.093 * W * (SHORTS ? 0.84 : 1)) -
+        sd.cap(abs(x), y, z, ...J.hip, ...J.knee, (SHORTS ? 0.094 : 0.113) * W, 0.093 * W * (SHORTS ? 0.84 : 1)) -
         foldE((1.04 - y) / 0.66),
       K.pants,
     ],

@@ -5,6 +5,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { lit, U } from "../../../engine/scenery.js";
+import { makeProps } from "./roofprops.js";
 
 export const FLOOR = -320; // 땅(숲)의 높이
 export const CLOUD_Y = -36; // 구름 바다 윗면
@@ -169,6 +170,12 @@ export function buildCourse(scene) {
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const obstacles = [];
   const bins = new Map();
+  // 옥상 물건은 300m 마디마다 따로 묶는다: 화면 밖·먼 마디는 그리지 않는다
+  const props = makeProps(),
+    CH = 300,
+    chunks = [];
+  let sd2 = 101;
+  const rand2 = () => (sd2 = (sd2 * 16807) % 2147483647) / 2147483647; // 겉모습용 난수(장애물 자리를 정하는 난수는 건드리지 않는다)
   const add = (key, geo) => {
     if (!bins.has(key)) bins.set(key, []);
     bins.get(key).push(geo.index ? geo.toNonIndexed() : geo);
@@ -182,9 +189,6 @@ export function buildCourse(scene) {
     return geo.clone().applyMatrix4(o.matrix);
   };
   const box = new THREE.BoxGeometry(1, 1, 1),
-    cyl = new THREE.CylinderGeometry(0.5, 0.5, 1, 14),
-    cylZ = new THREE.CylinderGeometry(0.5, 0.5, 1, 10).rotateX(PI / 2), // 앞뒤로 누운 관
-    dish = new THREE.SphereGeometry(0.5, 12, 6, 0, PI * 2, 0, PI * 0.32),
     disc = new THREE.CircleGeometry(0.5, 18).rotateX(-PI / 2); // 바닥에 깔리는 얼룩
   // 건물 좌표(along, side) → 세상 좌표
   const at = (B, al, sd) => [
@@ -195,6 +199,11 @@ export function buildCourse(scene) {
     const [x, z] = at(B, al, sd);
     add(key, place(geo, x, y, z, -B.th + rot, sx, sy, sz, rx, rz));
     return [x, z];
+  };
+  const putP = (name, B, al, sd, y, sx = 1, sy = 1, sz = 1, rot = 0, rx = 0, rz = 0) => {
+    const [x, z] = at(B, al, sd),
+      i = max(0, floor(-z / CH));
+    (chunks[i] = chunks[i] || []).push(place(props[name], x, y, z, -B.th + rot, sx, sy, sz, rx, rz));
   };
   const block = (B, al, sd, r, top) => {
     const [x, z] = at(B, al, sd);
@@ -246,28 +255,38 @@ export function buildCourse(scene) {
     }
     // ── 옥상 살림살이(부딪히지 않는 것): 난간 밑 배관, 쌓인 벽돌, 양동이, 화분, 접이 의자, 위성 안테나, 태양판, 덮개
     for (const sg of [-1, 1])
-      if (rand() < 0.7) put("pipe", cylZ, B, 0, sg * (B.w - PAR_T - 0.12), y0 + 0.12, 0.13, 0.13, L * (0.4 + rand() * 0.5));
+      if (rand() < 0.7) {
+        const pl = L * (0.4 + rand() * 0.5);
+        for (let a = -pl / 2 + 1; a <= pl / 2 - 1; a += 2) putP("pipe", B, a, sg * (B.w - PAR_T - 0.12), y0);
+      }
     for (let al = -L / 2 + 3; al < L / 2 - 3; al += 3 + rand() * 7) {
       const sg = rand() < 0.5 ? -1 : 1,
         sd = sg * (B.w - PAR_T - 0.35 - rand() * 0.25),
         r = rand();
       if (r < 0.18) {
         for (let k = 0; k < 3 + floor(rand() * 4); k++)
-          put("brick", box, B, al + (rand() - 0.5) * 0.6, sd + (rand() - 0.5) * 0.3, y0 + 0.06 + (k % 2) * 0.1, 0.22, 0.1, 0.11, rand());
-      } else if (r < 0.3) put("bucket", cyl, B, al, sd, y0 + 0.16, 0.3, 0.32, 0.3);
+          {
+            // 바닥에 한 켜, 그 위에 한 장(떠 있지 않게 아래 벽돌에 얹는다)
+            const da = (rand() - 0.5) * 0.6,
+              ds = (rand() - 0.5) * 0.3;
+            const ro = rand();
+            putP("brick", B, al + (k === 3 ? 0.06 : (k % 3) * 0.26 - 0.26 + da * 0.08), sd + (k > 3 ? 0.16 : 0) + ds * 0.15, y0 + (k === 3 ? 0.137 : 0.046), 1, 1, 1, PI / 2 + (ro - 0.5) * 0.3);
+          }
+      } else if (r < 0.3) putP("bucket", B, al, sd, y0, 1, 1, 1, rand2() * 6);
       else if (r < 0.4) {
-        put("pot", cyl, B, al, sd, y0 + 0.17, 0.42, 0.34, 0.42);
-        put("leaf", cyl, B, al, sd, y0 + 0.5, 0.6, 0.45, 0.6);
+        putP(rand2() < 0.5 ? "pot0" : "pot1", B, al, sd, y0, 1, 1, 1, rand2() * 6);
       } else if (r < 0.48) {
-        put("chair", box, B, al, sd, y0 + 0.22, 0.45, 0.05, 0.45, rand());
-        put("chair", box, B, al + 0.2, sd, y0 + 0.45, 0.05, 0.45, 0.45, rand() * 0.2);
+        putP("chair", B, al, sd, y0, 1, 1, 1, rand() * 2 + rand() * 0.2);
       } else if (r < 0.56) {
-        put("metal", cyl, B, al, sd, y0 + 0.45, 0.06, 0.9, 0.06);
-        put("dishW", dish, B, al, sd, y0 + 0.95, 0.9, 0.5, 0.9, sg * 1.2, 1.1);
+        putP("dish", B, al, sd, y0, 1, 1, 1, sg * 1.2);
       } else if (r < 0.64 && B.w > 4) {
-        put("solar", box, B, al, sd - sg * 0.3, y0 + 0.35, 1.0, 0.04, 1.6, 0, 0, sg * 0.5);
-        put("metal", box, B, al, sd, y0 + 0.17, 0.04, 0.34, 1.4);
-      } else if (r < 0.7) put("tarp", box, B, al, sd, y0 + 0.08, 1.3, 0.14, 0.9, rand(), 0, (rand() - 0.5) * 0.15);
+        putP("solar", B, al, sd - sg * 0.3, y0 + 0.36, 1, 1, 1, sg > 0 ? 0 : PI, 0, 0.5);
+        putP("solarF", B, al, sd - sg * 0.3, y0, 1, 1, 1, sg > 0 ? 0 : PI);
+      } else if (r < 0.7) {
+        const ro = rand();
+        rand();
+        putP(rand2() < 0.6 ? "tarp0" : "tarp1", B, al, sd - sg * 0.35, y0, 1, 1, 1, PI / 2 + (ro - 0.5) * 0.3);
+      }
     }
     // 바닥 얼룩·물웅덩이(장식)
     for (let k = 0; k < L / 9; k++) {
@@ -284,8 +303,7 @@ export function buildCourse(scene) {
       if (kind === 0) {
         // 환기구: 갓을 씌운 낮은 원통(뛰어넘을 수 있다)
         const rr = 0.2 + rand() * 0.1;
-        put("metal", cyl, B, al, sd, y0 + 0.28, rr * 2, 0.56, rr * 2);
-        put("dark", cyl, B, al, sd, y0 + 0.6, rr * 2.7, 0.08, rr * 2.7);
+        putP("vent", B, al, sd, y0, rr, 0.59, rr, rand2());
         block(B, al, sd, rr + 0.05, y0 + 0.64);
       } else if (kind === 1) {
         // 실외기
@@ -293,40 +311,30 @@ export function buildCourse(scene) {
           sz = 0.6 + rand() * 0.25,
           sy = 0.62 + rand() * 0.2,
           ro = (rand() - 0.5) * 0.3;
-        put("unit", box, B, al, sd, y0 + sy / 2 + 0.05, sx, sy, sz, ro);
-        put("dark", cyl, B, al, sd, y0 + sy + 0.06, sx * 0.5, 0.02, sx * 0.5);
-        put("dark", box, B, al, sd, y0 + 0.025, sx + 0.1, 0.05, sz + 0.1, ro);
+        putP(rand2() < 0.5 ? "unit0" : "unit1", B, al, sd, y0, sx, (sy + 0.05) / 0.945, sz, ro);
         block(B, al, sd, max(sx, sz) * 0.55, y0 + sy + 0.05);
       } else if (kind === 2) {
         // 벽돌 굴뚝 둘
         for (const d of [-0.33, 0.33]) {
-          put("brick", box, B, al + d, sd, y0 + 0.85, 0.42, 1.7, 0.42);
-          put("dark", box, B, al + d, sd, y0 + 1.72, 0.48, 0.06, 0.48);
+          putP("chimney", B, al + d, sd, y0, 1, 0.93, 1, d > 0 ? PI / 2 : 0);
         }
         block(B, al, sd, 0.72, y0 + 1.75);
       } else if (kind === 3) {
         // 나무 궤짝 더미
-        put("crate", box, B, al, sd, y0 + 0.3, 0.9, 0.6, 0.9, rand());
-        put("crate", box, B, al + 0.55, sd + (rand() - 0.5) * 0.4, y0 + 0.25, 0.6, 0.5, 0.6, rand());
-        if (rand() < 0.5) put("crate", box, B, al, sd, y0 + 0.82, 0.6, 0.45, 0.6, rand());
+        const r1 = rand();
+        putP("crate0", B, al - 0.12, sd, y0, 0.9, 0.6, 0.9, (r1 - 0.5) * 0.3);
+        const o2 = (rand() - 0.5) * 0.4,
+          r2 = rand();
+        putP("crate1", B, al + 0.72, sd + o2, y0, 0.6, 0.5, 0.6, (r2 - 0.5) * 0.3); // 두 궤짝이 서로 파고들지 않게 떼어 놓는다
+        if (rand() < 0.5) putP("crate1", B, al - 0.14, sd, y0 + 0.59, 0.6, 0.45, 0.6, (rand() - 0.5) * 0.6);
         block(B, al + 0.2, sd, 0.85, y0 + 1.05);
       } else if (kind === 4) {
         // 계단실: 문 달린 큰 상자(반드시 피한다)
-        put("hut", box, B, al, sd, y0 + 1.3, 2.6, 2.6, 3.2);
-        put("cap", box, B, al, sd, y0 + 2.66, 2.9, 0.14, 3.5);
-        put("door", box, B, al + 0.4, sd - Math.sign(sd || 1) * 1.31, y0 + 1.0, 0.04, 2.0, 0.9);
+        putP(rand2() < 0.5 ? "hut0" : "hut1", B, al, sd, y0, 1, 1, 1, sd < 0 ? PI : 0); // 문은 안쪽을 본다
         for (const k of [-1, 0, 1]) block(B, al + k * 1.1, sd, 1.35, y0 + 2.7);
       } else if (kind === 5) {
         // 물탱크: 네 다리 위 원통
-        put("tank", cyl, B, al, sd, y0 + 1.55, 1.5, 1.5, 1.5);
-        put("dark", cyl, B, al, sd, y0 + 2.33, 1.55, 0.06, 1.55);
-        for (const [ax, az] of [
-          [-0.5, -0.5],
-          [0.5, -0.5],
-          [-0.5, 0.5],
-          [0.5, 0.5],
-        ])
-          put("dark", box, B, al + az, sd + ax, y0 + 0.4, 0.08, 0.8, 0.08);
+        putP(rand2() < 0.6 ? "tank0" : "tank1", B, al, sd, y0, 1, 1, 1, rand2() < 0.5 ? 0 : PI);
         block(B, al, sd, 0.85, y0 + 2.35);
       }
     };
@@ -335,8 +343,8 @@ export function buildCourse(scene) {
       let lane = 1;
       for (let al = -L / 2 + 34; al < L / 2 - 26; al += 30 + rand() * 8) {
         if (rand() < 0.22 && al > -L / 2 + 50 && al < L / 2 - 60) {
-          put("duct", box, B, al, 0, y0 + 0.22, W - 0.7, 0.42, 0.7);
-          put("metal", box, B, al, 0, y0 + 0.45, W - 0.6, 0.04, 0.8);
+          const nd = Math.round((W - 0.7) / 1.1);
+          for (let q = 0; q < nd; q++) putP("duct", B, al, -(W - 0.7) / 2 + ((q + 0.5) * (W - 0.7)) / nd, y0, (W - 0.7) / nd, 1, 1);
           for (let sd = -B.w + 0.5; sd < B.w - 0.4; sd += 0.55) block(B, al, sd, 0.42, y0 + 0.45);
           al += 12; // 뛰어넘은 뒤 자리를 잡을 틈
           continue;
@@ -367,9 +375,7 @@ export function buildCourse(scene) {
     if (rand() < 0.6) {
       const al = (rand() - 0.3) * L * 0.6,
         sd = (rand() < 0.5 ? -1 : 1) * (B.w - 0.6);
-      put("dark", cyl, B, al, sd, y0 + 1.6, 0.07, 3.2, 0.07);
-      put("dark", box, B, al, sd, y0 + 2.6, 0.9, 0.04, 0.04);
-      put("dark", box, B, al, sd, y0 + 2.2, 0.6, 0.04, 0.04);
+      putP("mast", B, al, sd, y0);
       block(B, al, sd, 0.2, y0 + 3.2);
     }
   }
@@ -392,8 +398,34 @@ export function buildCourse(scene) {
       add("tower", place(box, x, FLOOR + hh / 2, z, ry, w, hh, d));
       add("cap", place(box, x, top + 0.2, z, ry, w + 0.4, 0.5, d + 0.4));
       add("roofTop", place(box, x, top + 0.46, z, ry, w - 0.6, 0.05, d - 0.6));
-      if (rand() < 0.6) add("hut", place(box, x + (rand() - 0.5) * w * 0.5, top + 1.5, z + (rand() - 0.5) * d * 0.5, ry, 3, 3, 4));
-      if (rand() < 0.4) add("tank", place(cyl, x + (rand() - 0.5) * w * 0.5, top + 1.6, z + (rand() - 0.5) * d * 0.5, 0, 2.5, 2.4, 2.5));
+      // 옥상 난간 띠, 모서리 기둥, 기계실. 큰 건물은 위에 한 단 물러난 층을 얹는다
+      const ca = cos(ry),
+        sa = sin(ry),
+        on = (u, v) => [x + u * ca + v * sa, z - u * sa + v * ca];
+      for (const sg of [-1, 1]) {
+        let q = on((sg * w) / 2, 0);
+        add("cap", place(box, q[0], top + 0.85, q[1], ry, 0.4, 1.0, d + 0.4));
+        q = on(0, (sg * d) / 2);
+        add("cap", place(box, q[0], top + 0.85, q[1], ry, w + 0.4, 1.0, 0.4));
+        for (const s2 of [-1, 1]) {
+          q = on((sg * w) / 2, (s2 * d) / 2);
+          add("cap", place(box, q[0], top - 30 + 0.7, q[1], ry, 1.5, 62, 1.5));
+        }
+      }
+      let ty = top + 0.4;
+      if (rand() < 0.6 && w > 20) {
+        const h2 = 6 + rand2() * 12,
+          w2 = w * (0.5 + rand2() * 0.2),
+          d2 = d * (0.5 + rand2() * 0.2);
+        add("tower", place(box, x, ty + h2 / 2, z, ry, w2, h2, d2));
+        add("cap", place(box, x, ty + h2, z, ry, w2 + 0.7, 0.8, d2 + 0.7));
+        ty += h2 + 0.4;
+      }
+      if (rand() < 0.8) add("far", place(props.farHut, x - 1, ty, z, ry + (rand2() < 0.5 ? PI : 0), 1, 1, 1));
+      if (rand2() < 0.45) {
+        const q = on(w * 0.36, -d * 0.34);
+        add("far", place(props.tank0, q[0], top + 0.45, q[1], ry, 2, 2, 2));
+      }
     }
   }
   // ── 재질
@@ -413,12 +445,16 @@ export function buildCourse(scene) {
         float slab = smoothstep(0.0, 0.04, c.y) * smoothstep(0.17, 0.12, c.y) * side;
         float pil = step(0.92, fract(g.x / 10.8)) * side;
         float r = fract(sin(dot(id, vec2(12.9898, 78.233))) * 43758.5453);
-        float on = step(0.86, r);
+        float on = step(0.86, r), rec = win * (1.0 - smoothstep(0.86, 0.68, c.y) * smoothstep(0.16, 0.26, c.x)); // 창은 벽보다 들어가 있어 위와 한쪽에 그늘이 진다
+        float mul = win * max(smoothstep(0.03, 0.015, abs(c.x - 0.5)), smoothstep(0.03, 0.015, abs(c.y - 0.66))); // 창살
+        float sill = step(0.12, c.x) * step(c.x, 0.88) * smoothstep(0.24, 0.26, c.y) * smoothstep(0.31, 0.295, c.y) * side;
+        float cur = win * step(0.45, fract(r * 7.3)) * step(0.86 - 0.5 * fract(r * 13.1), c.y); // 반쯤 내린 블라인드
         vec3 con = mix(vec3(0.56, 0.57, 0.62), vec3(0.7, 0.68, 0.66), vnoise(id * 0.37)) * (0.88 + 0.12 * vnoise(wp.xz * 0.2 + wp.y * 0.07));
         con *= 1.0 - 0.18 * smoothstep(0.55, 0.9, vnoise(vec2(g.x * 0.9, g.y * 0.05))); // 빗물 자국
         vec3 glass = mix(vec3(0.1, 0.13, 0.22), vec3(0.42, 0.5, 0.66), r * 0.6);
         glass = mix(glass, vec3(1.0, 0.66, 0.34), on);
-        vec3 col = mix(con, glass, win * 0.9);
+        glass = mix(glass, vec3(0.62, 0.58, 0.52) * (0.8 + 0.2 * step(0.5, fract(c.y * 22.0))), cur * 0.8);
+        vec3 col = mix(con, glass, win * 0.9); col = mix(col, vec3(0.2, 0.2, 0.23), mul * 0.8); col *= 1.0 - 0.6 * rec; col = mix(col, con * 1.2, sill);
         col = mix(col, con * 1.18, slab);
         col *= 1.0 - pil * 0.25;
         diffuseColor.rgb = col;
@@ -443,25 +479,35 @@ export function buildCourse(scene) {
     });
   const deckM = floorM(
     "std_deck",
-    `float k = wp.x * 1.3, plank = floor(k), sx = fract(k);
+    `float k = wp.x * 5.0, plank = floor(k), sx = fract(k);
         float tone = fract(sin(plank * 91.7) * 4375.5);
-        float joint = smoothstep(0.0, 0.05, sx) * smoothstep(1.0, 0.95, sx);
-        float cut = step(0.012, fract(wp.z / (1.5 + tone * 1.3) + tone)); // 판 이음매가 자주 지나가 빠르기가 보인다
+        float fw = fwidth(k), far = clamp(fw * 1.5, 0.0, 1.0); // 멀어지면 판 틈은 한데 뭉개진다(어른거리지 않게)
+        float joint = mix(smoothstep(0.02, 0.09 + fw, sx) * smoothstep(0.98, 0.91 - fw, sx), 0.86, far);
+        float cl = 2.2 + tone * 1.6, cz = fract(wp.z / cl + tone * 7.0), cut = smoothstep(0.0, 0.008 + fwidth(wp.z) / cl, cz);
+        float nail = smoothstep(0.018, 0.01, length(vec2((abs(sx - 0.5) - 0.27) / 5.0, (min(cz, 1.0 - cz) - 0.014) * cl))); // 판 이음매가 자주 지나가 빠르기가 보인다
         col = mix(vec3(0.8, 0.62, 0.26), vec3(0.95, 0.8, 0.38), tone);
         col = mix(col, vec3(0.55, 0.58, 0.32), vnoise(wp.xz * 0.15) * 0.45);
-        col *= (0.84 + 0.24 * vnoise(vec2(wp.x * 4.0, wp.z * 0.18))) * mix(0.45, 1.0, joint * cut);`,
+        col *= (0.84 + 0.24 * vnoise(vec2(wp.x * 4.0, wp.z * 0.18))) * mix(0.4, 1.0, joint * cut);
+        col *= 0.86 + 0.28 * vnoise(vec2(wp.x * 38.0, wp.z * 1.1 + tone * 40.0)) * (1.0 - far); col = mix(col, vec3(0.16, 0.13, 0.11), nail * (1.0 - far)); // 결과 못
+        col = mix(col, vec3(0.62, 0.6, 0.56), smoothstep(0.55, 0.85, vnoise(vec2(plank * 0.7, wp.z * 0.12))) * 0.35); // 볕에 바랜 판
+        normal = normalize(normal + (viewMatrix * vec4((0.5 - sx) * 0.16 * (1.0 - far) * smoothstep(0.3, 0.5, abs(sx - 0.5)), 0.0, 0.0, 0.0)).xyz);`,
   );
   const deckCM = floorM(
     "std_deckC",
     `vec2 t = fract(wp.xz / 2.4); float seam = smoothstep(0.0, 0.03, t.x) * smoothstep(0.0, 0.03, t.y);
-        float crack = smoothstep(0.02, 0.0, abs(vnoise(wp.xz * 0.8) - 0.5)) * 0.6;
-        col = vec3(0.98, 0.82, 0.56) * (0.9 + 0.2 * vnoise(floor(wp.xz / 2.4) * 1.7)) * mix(0.55, 1.0, seam) * (1.0 - crack * 0.5);
+        // 금: 비스듬히 꺾이며 가는 선. 군데군데만 난다(고리 모양으로 돌지 않게 한 방향으로 흐른다)
+        vec2 cq = wp.xz + (vec2(vnoise(wp.xz * 1.3), vnoise(wp.xz * 1.3 + 9.0)) - 0.5) * 0.9 + (vec2(vnoise(wp.xz * 5.0), vnoise(wp.xz * 5.0 + 4.0)) - 0.5) * 0.2;
+        float cw = 0.012 + fwidth(cq.x), cl1 = abs(fract(dot(cq, vec2(0.16, 0.07))) - 0.5) * 5.7, cl2 = abs(fract(dot(cq, vec2(-0.06, 0.13))) - 0.5) * 7.0;
+        float crack = max(smoothstep(cw, 0.0, cl1) * step(0.55, vnoise(wp.xz * 0.21 + 3.0)), smoothstep(cw, 0.0, cl2) * step(0.6, vnoise(wp.xz * 0.19 + 8.0)));
+        float grit = vnoise(wp.xz * 31.0) * 0.6 + vnoise(wp.xz * 13.0) * 0.4;
+        col = vec3(0.98, 0.82, 0.56) * (0.9 + 0.2 * vnoise(floor(wp.xz / 2.4) * 1.7)) * mix(0.55, 1.0, seam) * (1.0 - crack * 0.6) * (0.84 + 0.3 * grit);
         col = mix(col, vec3(0.14, 0.13, 0.12), smoothstep(0.035, 0.0, abs(fract(wp.x * 0.13 + vnoise(wp.xz * 0.05)) - 0.5)) * 0.7); // 타르로 메운 줄`,
   );
   const deckTM = floorM(
     "std_deckT",
     `float roll = fract(wp.x / 1.05); float lap = smoothstep(0.0, 0.04, roll) * smoothstep(1.0, 0.97, roll);
-        col = mix(vec3(0.6, 0.5, 0.38), vec3(0.78, 0.64, 0.46), vnoise(wp.xz * 0.9)) * mix(0.62, 1.0, lap);
+        float grit = vnoise(wp.xz * 34.0);
+        col = (0.8 + 0.38 * grit) * mix(vec3(0.6, 0.5, 0.38), vec3(0.78, 0.64, 0.46), vnoise(wp.xz * 0.9)) * mix(0.62, 1.0, lap);
         col = mix(col, vec3(0.62, 0.6, 0.55), smoothstep(0.6, 0.8, vnoise(wp.xz * 2.5)) * 0.35); // 자갈`,
   );
   const grime = (c) =>
@@ -470,7 +516,13 @@ export function buildCourse(scene) {
         "#include <normal_fragment_maps>",
         `#include <normal_fragment_maps>
       { vec3 wp = vFogV + cameraPosition;
-        diffuseColor.rgb *= (0.78 + 0.3 * vnoise(wp.xz * 1.3 + wp.y * 2.0)) * (1.0 - 0.25 * smoothstep(0.55, 0.85, vnoise(vec2(wp.x + wp.z, wp.y * 6.0) * 0.8))); }`,
+        vec3 wn = inverseTransformDirection(normal, viewMatrix); float sd = step(abs(wn.y), 0.6), al = abs(wn.x) > abs(wn.z) ? wp.z : wp.x;
+        float gr = vnoise(vec2(al * 9.0, wp.y * 11.0)) * 0.6 + vnoise(vec2(al * 27.0, wp.y * 29.0)) * 0.4;
+        diffuseColor.rgb *= (0.70 + 0.3 * vnoise(wp.xz * 1.3 + wp.y * 2.0) + 0.24 * gr) * (1.0 - 0.32 * sd * smoothstep(0.5, 0.85, vnoise(vec2(al * 3.1, wp.y * 0.7)))); // 거친 미장 + 흘러내린 빗물 자국
+        float jt = fract(al / 1.8), fw = fwidth(al) / 1.8; diffuseColor.rgb *= 1.0 - 0.5 * sd * smoothstep(0.008 + fw, 0.0, min(jt, 1.0 - jt)); // 줄눈
+        float pat = smoothstep(0.66, 0.7, vnoise(vec2(al * 0.7, wp.y * 2.4) + 5.0)) * sd; // 미장이 떨어져 벽돌이 드러난 자리
+        vec2 bq = vec2(al / 0.24, wp.y / 0.085); bq.x += 0.5 * mod(floor(bq.y), 2.0); vec2 bf = fract(bq); float mo = step(0.07, bf.x) * step(0.14, bf.y);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.4, 0.36, 0.31), vec3(0.42, 0.17, 0.11) * (0.8 + 0.4 * hash21(floor(bq))), mo), pat * 0.85); }`,
       );
     });
   const M = (c, o = {}) => lit(new THREE.MeshStandardMaterial({ color: c, roughness: 0.85, ...o }), "std");
@@ -496,35 +548,47 @@ export function buildCourse(scene) {
     par: grime(0xb6ac96),
     capstone: M(0xd3cbb8),
     roofTop: M(0x6e6a5e),
-    hut: grime(0xa59f93),
-    door: M(0x4b5866),
-    metal: M(0xb8bcc4, { roughness: 0.45, metalness: 0.5 }),
-    dark: M(0x34373e, { roughness: 0.6 }),
-    unit: grime(0xd9d6cc),
-    brick: grime(0x9a5642),
-    crate: grime(0x8a6a3e),
-    tank: grime(0x8f9a9c),
-    duct: M(0xa9adb3, { roughness: 0.4, metalness: 0.55 }),
-    pipe: M(0x6f6a62, { roughness: 0.5, metalness: 0.3 }),
+    far: null,
     plank: grime(0xb58a52),
     plankD: M(0x6e5134),
     arrow: lit(new THREE.MeshLambertMaterial({ color: 0xf2c230, emissive: 0x6a4a00 }), "std"),
-    bucket: M(0x2d6fb0),
-    pot: M(0x9b5a3a),
-    leaf: M(0x3f6a2c),
-    chair: M(0xd8d2c4),
-    dishW: M(0xe6e3dc, { side: THREE.DoubleSide }),
-    solar: M(0x1d2a44, { roughness: 0.25, metalness: 0.4 }),
-    tarp: M(0x2f5f8a),
     puddle: blot(0x2a2c36, 0.6, { roughness: 0.05, metalness: 0.6 }),
     patch: blot(0x3e3a34, 0.45, {}),
   };
+  // 물건 재질: 꼭짓점 색 + 때·녹 얼룩. aM 은 쇠붙이 정도
+  const propM = lit(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.82, side: THREE.DoubleSide }), "std_props", (sh) => {
+    sh.vertexShader = "attribute float aM; varying float vM;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n vM = aM;");
+    sh.fragmentShader =
+      "varying float vM;\n" +
+      sh.fragmentShader
+        .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\n roughnessFactor = mix(0.86, 0.42, vM);")
+        .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\n metalnessFactor = vM * 0.7;")
+        .replace(
+          "#include <normal_fragment_maps>",
+          `#include <normal_fragment_maps>
+      { vec3 wp = vFogV + cameraPosition; float a = vnoise(wp.xz * 2.1 + wp.y * 1.7), b = vnoise(vec2((wp.x + wp.z) * 9.0, wp.y * 2.3)), c = vnoise(vec2(wp.x * 23.0 + wp.y * 17.0, wp.z * 23.0 - wp.y * 11.0));
+        diffuseColor.rgb *= 0.72 + 0.26 * a + 0.16 * b + 0.12 * c;
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.25, 0.10, 0.045), smoothstep(0.62, 0.86, a * 0.6 + b * 0.5) * vM * 0.6); }`,
+        );
+  });
+  mats.far = propM;
   const meshes = {};
-  const noShadow = new Set(["tower", "deck", "deckC", "deckT", "roofTop", "puddle", "patch"]);
+  chunks.forEach((l, i) => {
+    const m = new THREE.Mesh(mergeGeometries(l), propM);
+    m.castShadow = m.receiveShadow = true;
+    m.geometry.computeBoundingSphere();
+    m.userData.s = i * CH;
+    scene.add(m);
+    meshes["props" + i] = m;
+  });
+  const lod = (s) => {
+    for (let i = 0; i < chunks.length; i++) if (meshes["props" + i]) meshes["props" + i].visible = i * CH < s + 520 && (i + 1) * CH > s - 40;
+  };
+  const noShadow = new Set(["tower", "deck", "deckC", "deckT", "roofTop", "puddle", "patch", "far"]);
   for (const [k, list] of bins) {
     const mesh = new THREE.Mesh(mergeGeometries(list), mats[k]);
     mesh.castShadow = !noShadow.has(k);
-    mesh.receiveShadow = k !== "tower";
+    mesh.receiveShadow = k !== "tower" && k !== "far";
     if (k === "puddle" || k === "patch") mesh.renderOrder = 2;
     scene.add(mesh);
     meshes[k] = mesh;
@@ -559,7 +623,7 @@ export function buildCourse(scene) {
     );
     scene.add(new THREE.Mesh(g, m));
   }
-  return { obstacles, meshes };
+  return { obstacles, meshes, lod };
 }
 
 // ── 구름: 카메라를 향한 둥근 뭉게구름. 윗면은 노을빛(분홍·주황), 그늘은 짙은 파랑.
@@ -575,19 +639,23 @@ const CLOUD_FS = `precision highp float; uniform float uDeep; uniform vec3 uSunD
   float h1(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
   float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h1(i), h1(i+vec2(1,0)), f.x), mix(h1(i+vec2(0,1)), h1(i+vec2(1,1)), f.x), f.y); }
   void main(){ vec2 q = vUv; q.y += 0.3;
-    float a = 0.0; vec3 nrm = vec3(0.0); int NK = uFarMode > 0.5 ? 9 : 8;
+    // 포도송이처럼 보이지 않게: 자리를 잡음으로 비틀고, 덩어리들을 더해 하나의 뭉치로 만든 뒤 가장자리를 잘게 뜯는다
+    vec2 w1 = vec2(vn(vUv * 2.6 + vSeed * 17.0), vn(vUv * 2.6 + vSeed * 17.0 + 31.0)) - 0.5, w2 = vec2(vn(vUv * 7.0 + vSeed * 23.0), vn(vUv * 7.0 + vSeed * 23.0 + 13.0)) - 0.5;
+    q += w1 * 0.34 + w2 * 0.13;
+    float f = 0.0; vec3 nrm = vec3(0.0); int NK = uFarMode > 0.5 ? 9 : 7;
     for (int k = 0; k < 9; k++) { if (k >= NK) break; float fk = float(k);
-      vec2 c = vec2((h1(vec2(vSeed, fk)) - 0.5) * 1.3, (h1(vec2(fk, vSeed)) - 0.2) * (uFarMode > 0.5 ? 0.9 : 0.42));
-      float r = 0.2 + 0.2 * h1(vec2(vSeed * 3.1, fk)) * (1.0 - 0.35 * abs(c.x)); vec2 d = (q - c) / r; float dd = dot(d, d);
-      if (dd < 1.0) { float m = 1.0 - dd; a = max(a, m); nrm += vec3(d, sqrt(m)) * m; } }
-    a *= smoothstep(-0.06, 0.1, q.y + 0.05);
-    float edge = vn(vUv * 9.0 + vSeed * 30.0) * 0.6 + vn(vUv * 22.0 + vSeed * 9.0) * 0.4;
-    a = smoothstep(0.03, 0.2 + 0.2 * edge, a);
+      vec2 c = vec2((h1(vec2(vSeed, fk)) - 0.5) * 1.25, (h1(vec2(fk, vSeed)) - 0.2) * (uFarMode > 0.5 ? 0.8 : 0.36));
+      c.y *= 1.0 - 0.75 * abs(c.x);
+      float r = 0.3 + 0.24 * h1(vec2(vSeed * 3.1, fk)) * (1.0 - 0.45 * abs(c.x)); vec2 d = (q - c) / r; float m = max(0.0, 1.0 - dot(d, d)); m *= m; f += m; nrm += vec3(d * 1.1, 0.55) * m; }
+    if (f < 0.12) discard; // 빈 자리는 일찍 버린다
+    float e1 = vn(vUv * 6.0 + vSeed * 30.0), e2 = vn(vUv * 15.0 + vSeed * 9.0), e3 = vn(vUv * 34.0 + vSeed * 5.0), er = e1 * 0.5 + e2 * 0.32 + e3 * 0.18;
+    float a = f * smoothstep(-0.12, 0.16, q.y + 0.05) * (1.0 - smoothstep(0.8, 1.0, max(abs(vUv.x), abs(vUv.y))));
+    a = smoothstep(0.12 + 0.34 * er, 0.34 + 0.5 * er, a);
     if (a < 0.01) discard;
     nrm = normalize(nrm + vec3(0.0, 0.0, 0.25));
     // 해가 낮게 앞에 있다: 해 쪽(위·앞) 면은 뜨겁게, 반대는 전기처럼 파란 그늘
     // 겉면을 잘게 울퉁불퉁하게(콜리플라워 같은 적운)
-    nrm.xy += (vec2(vn(vUv * 14.0 + vSeed * 5.0), vn(vUv * 14.0 + 3.0 + vSeed * 5.0)) - 0.5) * 0.5;
+    nrm.xy += w1 * -1.1 + w2 * -1.2 + (vec2(e2, vn(vUv * 17.0 + 3.0 + vSeed * 5.0)) - 0.5) * 0.7 + (vec2(e3, e2) - 0.5) * 0.35;
     nrm = normalize(nrm);
     // 화면 쪽 법선을 세상 쪽으로 돌려, 위에서 내려다봐도 윗면이 노을을 받게 한다
     vec3 nW = normalize((vec4(nrm, 0.0) * viewMatrix).xyz);
@@ -596,7 +664,7 @@ const CLOUD_FS = `precision highp float; uniform float uDeep; uniform vec3 uSunD
     float toSun = pow(max(dot(vDir, normalize(vec3(uSunDir.x, 0.0, uSunDir.z))), 0.0), 6.0);
     vec3 shade = mix(vec3(0.03, 0.04, 0.34), vec3(0.12, 0.2, 0.95), clamp(nW.y * 0.5 + 0.5, 0.0, 1.0) * 0.7 + 0.3 * lam);
     vec3 hot = mix(vec3(1.45, 0.42, 0.55), vec3(1.6, 0.72, 0.3), 0.35 + 0.55 * toSun + 0.2 * lam);
-    float k = smoothstep(0.3, 0.75, lam * (0.75 + 0.35 * up));
+    float k = smoothstep(0.22, 0.86, lam * (0.75 + 0.35 * up));
     vec3 col = mix(shade, hot, k);
     col += vec3(1.3, 0.85, 0.45) * smoothstep(0.9, 1.0, lam) * up * (0.35 + toSun); // 해 쪽 테두리
     col += vec3(1.0, 0.5, 0.25) * toSun * (1.0 - a) * 0.6; // 해를 등진 얇은 가장자리가 빛난다

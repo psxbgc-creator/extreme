@@ -275,10 +275,13 @@ const plM = new THREE.ShaderMaterial({
       gl_PointSize = min(mix(aA.y, aA.z, 1.0 - (1.0 - t) * (1.0 - t)) * uPx / d, uPx * 0.75);
       vA = aA.x > 0.0 ? smoothstep(0.0, 0.08, t) * aA.x * aA.x * smoothstep(0.6, 2.2, d) : 0.0; vS = fract(aA.y * 37.0 + aA.z * 11.0); }`,
   fragmentShader: `precision highp float; uniform vec3 uHor; varying float vA; varying float vS;
+    float hh(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+    float nz(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(hh(i), hh(i+vec2(1,0)), f.x), mix(hh(i+vec2(0,1)), hh(i+vec2(1,1)), f.x), f.y); }
     void main(){ vec2 q = gl_PointCoord - 0.5; float w = sin(q.x * 13.0 + vS * 40.0) * sin(q.y * 11.0 + vS * 23.0);
-      float r = dot(q, q) * 4.0 * (1.0 + 0.3 * w); float a = exp(-r * 3.6) * (1.0 - smoothstep(0.7, 1.0, r)) * vA * 0.5; if (a < 0.004) discard;
-      float top = clamp(0.62 - q.y * 1.3 + 0.2 * w, 0.0, 1.0), lum = 0.62 + 0.6 * dot(uHor, vec3(0.33));
-      gl_FragColor = vec4(mix(vec3(0.95, 1.02, 1.2), vec3(1.4, 1.36, 1.3), top) * lum, a); }`,
+      vec2 nq = q * 7.0 + vS * 61.0; float cl = nz(nq) * 0.6 + nz(nq * 2.3) * 0.4; // 고르게 뿌연 덩어리가 아니라 가닥진 눈가루
+      float r = dot(q, q) * 4.0 * (1.0 + 0.3 * w); float a = exp(-r * 3.2) * (1.0 - smoothstep(0.6, 1.0, r)) * smoothstep(0.34, 0.8, cl + vA * 0.12) * vA * 0.2; if (a < 0.004) discard;
+      float top = clamp(0.55 - q.y * 1.3 + 0.7 * (cl - 0.5), 0.0, 1.0), lum = 0.62 + 0.6 * dot(uHor, vec3(0.33));
+      gl_FragColor = vec4(mix(vec3(0.62, 0.74, 1.12), vec3(1.42, 1.44, 1.52), top) * lum, a); }`,
 });
 {
   const pts = new THREE.Points(plG, plM);
@@ -743,7 +746,7 @@ function step(dtReal) {
           fz * G.v * 0.42 + rz * out * kick * st,
           1.2 + st * 2,
           0.4 + 0.8 * st,
-          0.9 + 4.0 * st * pw,
+          0.8 + 2.3 * st * pw,
           0.6 + 0.7 * st,
         );
       }

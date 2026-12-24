@@ -2,6 +2,7 @@
 import * as THREE from "three";
 import { lit, U } from "../../../engine/scenery.js";
 import { spruce, boulder } from "../../../engine/props.js";
+import { poleGeo, clothGeo, clothMat } from "../../../engine/gear.js";
 import { makeMaterials } from "../../../engine/materials.js";
 
 export const START = 30;
@@ -139,8 +140,9 @@ const snowfield = (sh) => {
       normal = normalize(mix(normal, (viewMatrix * vec4(rN, 0.0)).xyz, cov));
       // 반짝임: 해를 마주 보는 쪽에서, 보는 각도에 따라 켜졌다 꺼진다
       vec3 sV = normalize(-vFogV); float sFace = pow(max(dot(normalize(sV + uSunDir), rN), 0.0), 24.0);
-      float sg = step(0.986, hash21(floor(sWp.xz * 34.0) + floor(sV.xz * 9.0 + sV.y * 5.0)));
-      totalEmissiveRadiance += vec3(1.0, 0.97, 0.9) * sg * (0.25 + 3.0 * sFace) * cov * (1.0 - smoothstep(30.0, 90.0, sD)); }`,
+      vec2 sc0 = sWp.xz * 26.0, sci = floor(sc0); float sr = length(fract(sc0) - 0.5 - (vec2(hash21(sci + 3.7), hash21(sci + 9.1)) - 0.5) * 0.6);
+      float sg = step(0.982, hash21(sci + floor(sV.xz * 9.0 + sV.y * 5.0))) * smoothstep(0.2 + fwidth(sc0.x), 0.05, sr); // 네모 칸이 아니라 작은 알갱이
+      totalEmissiveRadiance += vec3(1.0, 0.97, 0.9) * sg * (0.12 + 3.0 * sFace) * cov * (1.0 - smoothstep(30.0, 90.0, sD)); }`,
   );
 };
 
@@ -339,7 +341,7 @@ export function buildCourse(scene) {
         new THREE.MeshStandardMaterial({ color: 0x2a6fe0, roughness: 0.7 }),
         "std",
       );
-    const pole = new THREE.BoxGeometry(0.16, 2.6, 0.16),
+    const pole = poleGeo(2.6, 0.075),
       dash = new THREE.BoxGeometry(0.3, 0.06, 3.2);
     const poles = [],
       dashes = [];
@@ -372,8 +374,8 @@ export function buildCourse(scene) {
         new THREE.MeshStandardMaterial({ color: 0xe5352b, roughness: 0.6 }),
         "std",
       ),
-      gpole = new THREE.BoxGeometry(0.14, 3.4, 0.14),
-      panel = new THREE.BoxGeometry(1.3, 0.9, 0.06),
+      gpole = poleGeo(3.4, 0.05),
+      panel = clothGeo(1.5, 1.0),
       gp = [[], []],
       gf = [[], []];
     for (const R of RUNS) {
@@ -385,13 +387,14 @@ export function buildCourse(scene) {
         gates.push({ s, d, w: R.gw, hit: false });
         for (const sg of [-1, 1]) {
           gp[c].push([s, d + sg * R.gw]);
-          gf[c].push([s, d + sg * (R.gw - 0.7)]);
+          gp[c].push([s, d + sg * (R.gw - 1.5)]); // 천은 두 깃대 사이에 매인다
+          gf[c].push([s, d + sg * (R.gw - 0.75)]);
         }
       }
     }
     for (const c of [0, 1]) {
       put(gpole, c ? blue : red, gp[c], 1.7, true);
-      put(panel, c ? blue : red, gf[c], 2.9, true);
+      put(panel, clothMat(c ? 0x2a6fe0 : 0xe5352b), gf[c], 2.75, true);
     }
   }
 
@@ -486,10 +489,10 @@ function makeSlide(scene, k) {
         vec2 fl = vec2(uT * 2.2 * uSide, uT * 0.9);
         float n2 = fbm(vW.xz * 0.5 + fl * 1.6), n3 = vnoise(vW.xz * 2.2 + fl * 4.0);
         vec3 N = normalize(cross(dFdx(vW), dFdy(vW))); if (N.y < 0.0) N = -N;
-        N = normalize(N + vec3(n2 - 0.5, 0.0, n3 - 0.5) * 0.8);
+        N = normalize(N * 0.7 + vec3(0.0, 0.5, 0.0) + vec3(n2 - 0.5, 0.0, n3 - 0.5) * 0.6); // 조각난 면이 드러나지 않게 위쪽으로 고른다
         float dif = max(dot(N, uSunDir), 0.0), amb = 0.4 + 0.5 * dot(uHor, vec3(0.33));
         float blocks = smoothstep(0.38, 0.62, n2) * 0.65 + smoothstep(0.5, 0.8, n3) * 0.35;
-        vec3 c = mix(vec3(0.5, 0.58, 0.76), vec3(0.9, 0.93, 0.98), 0.2 + 0.8 * blocks) * (amb * 0.7 + dif * 0.75);
+        vec3 c = mix(vec3(0.62, 0.72, 0.98), vec3(0.95, 0.98, 1.04), 0.25 + 0.75 * blocks) * (amb * 0.85 + dif * 0.6);
         gl_FragColor = vec4(c, 1.0);
         #include <fog_fragment>
       }`,

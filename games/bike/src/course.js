@@ -1,6 +1,6 @@
 // 끝없는 내리막 산길: 높이 함수 하나(h)를 물리와 화면이 같이 쓴다. 지형·나무·풀·바위를 구간(chunk) 단위로 만들고 재활용한다.
 import * as THREE from "three";
-import { lit, U } from "../../../engine/scenery.js";
+import { lit, U, rockHook, groundDetail } from "../../../engine/scenery.js";
 import { spruce, boulder, cover } from "../../../engine/props.js";
 import {
   waterMaterial,
@@ -184,6 +184,7 @@ export class Course {
         diffuseColor.rgb *= 0.90 + 0.2 * vnoise(wp.xz * 0.09);
         diffuseColor.rgb *= mix(vec3(0.78, 0.92, 0.66), vec3(1.20, 1.08, 0.74), smoothstep(0.25, 0.75, vnoise(wp.xz * 0.055 + 3.0)));`,
         );
+        groundDetail({ scale: 0.6, s0: 0.72, s1: 0.5, rock: [0.18, 0.165, 0.15], rock2: [0.36, 0.33, 0.29], far: 160, tuft: 0.9 })(sh);
       },
     );
     const sway = (amp, pw) => (sh) => {
@@ -317,19 +318,7 @@ export class Course {
     this.rockMat = lit(
       new THREE.MeshLambertMaterial({ vertexColors: true }),
       "rock",
-      (sh) => {
-        sh.fragmentShader = sh.fragmentShader.replace(
-          "#include <color_fragment>",
-          `#include <color_fragment>
-        vec3 rwp = vFogV + cameraPosition; vec3 rwn = inverseTransformDirection(normalize(vNormal), viewMatrix);
-        float mot = vnoise(rwp.xz * 3.1 + rwp.y * 2.3) * 0.5 + vnoise(rwp.xy * 9.0 + rwp.z * 7.0) * 0.3 + vnoise(rwp.zy * 27.0) * 0.2;
-        diffuseColor.rgb *= 0.62 + 0.8 * mot;
-        float moss = smoothstep(0.45, 0.85, rwn.y) * smoothstep(0.38, 0.62, vnoise(rwp.xz * 1.7 + 3.0) * 0.6 + mot * 0.4);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.24, 0.07) * (0.7 + 0.6 * mot), moss * 0.85);
-        float lich = smoothstep(0.80, 0.92, vnoise(rwp.xy * 5.0 + rwp.z * 4.0));
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.52, 0.50, 0.34), lich * 0.5);`,
-        );
-      },
+      rockHook({ scale: 2.2, moss: 0.85, far: 70, bump: 0.5 }),
     );
     this.gTreeHi = spruce(1);
     this.gTreeLo = spruce(0);
@@ -594,6 +583,8 @@ export class Course {
         x = cx(s) + d,
         z = -s;
       const dens = fbm(x * 0.012 + 3, z * 0.012, 3);
+      const SG = secAt(s + 14); // 표지판 앞(달려오는 쪽)과 둘레는 비워, 가지가 판을 뚫거나 가리지 않게
+      if (SG && d > 0 && d < 9.5 && s > SG.a - 13 && s < SG.a + 9) continue;
       if (dens < 0.4 + (Math.abs(d) < 12 ? 0.06 : 0)) continue;
       const k = s - jumpAt(Math.floor(s / CELL));
       if ((k > -12 && k < 30 && Math.abs(d) < 8) || blocked(s, Math.abs(d), 1))
@@ -739,8 +730,8 @@ export class Course {
         return false;
       const w = 0.6 + r() * 1.1,
         t = r();
-      if (t < 0.16) col.setRGB(1.5, 0.55, 0.3);
-      else if (t < 0.3) col.setRGB(1.35, 1.05, 0.4);
+      if (t < 0.12) col.setRGB(1.15, 0.62, 0.36);
+      else if (t < 0.26) col.setRGB(1.1, 0.98, 0.45);
       else col.setRGB(0.6 + r() * 0.35, 0.8 + r() * 0.3, 0.5 + r() * 0.2);
       p.set(x, ground(x, z) - 0.06, z);
       e.set(0, r() * 6.28, 0);

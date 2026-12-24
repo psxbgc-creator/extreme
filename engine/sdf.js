@@ -74,8 +74,59 @@ export function blend(parts, k) {
 }
 
 const _c = new THREE.Color();
+// 색이 바뀌는 자리의 삼각형만 잘게 나눈다. 띠와 이음선이 톱니가 아니라 또렷한 선으로 보인다(이웃 삼각형도 맞춰 나눠 틈이 없다)
+function refine(pos, nor, hex, shade, idx, col) {
+  const mid = new Map(),
+    key = (a, b) => (a < b ? a * 1e6 + b : b * 1e6 + a);
+  for (let t = 0; t < idx.length; t += 3) {
+    const a = idx[t],
+      b = idx[t + 1],
+      c = idx[t + 2];
+    if (hex[a] === hex[b] && hex[b] === hex[c]) continue;
+    for (const [p, q] of [
+      [a, b],
+      [b, c],
+      [c, a],
+    ]) {
+      const k = key(p, q);
+      if (mid.has(k)) continue;
+      const m = (P, o) => (P[p * 3 + o] + P[q * 3 + o]) / 2,
+        x = m(pos, 0),
+        y = m(pos, 1),
+        z = m(pos, 2),
+        nx = m(nor, 0),
+        ny = m(nor, 1),
+        nz = m(nor, 2),
+        l = 1 / (Math.hypot(nx, ny, nz) || 1);
+      mid.set(k, hex.length);
+      pos.push(x, y, z);
+      nor.push(nx * l, ny * l, nz * l);
+      hex.push(col(x, y, z));
+      shade.push((shade[p] + shade[q]) / 2);
+    }
+  }
+  const out = [];
+  for (let t = 0; t < idx.length; t += 3) {
+    let a = idx[t],
+      b = idx[t + 1],
+      c = idx[t + 2],
+      ab = mid.get(key(a, b)),
+      bc = mid.get(key(b, c)),
+      ca = mid.get(key(c, a));
+    const n = (ab !== undefined) + (bc !== undefined) + (ca !== undefined);
+    if (!n) out.push(a, b, c);
+    else if (n === 3) out.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
+    else {
+      // 나뉜 변이 ab 부터 오도록 돌린다
+      while (ab === undefined || (n === 2 && bc === undefined)) [a, b, c, ab, bc, ca] = [b, c, a, bc, ca, ab];
+      if (n === 1) out.push(a, ab, c, ab, b, c);
+      else out.push(ab, b, bc, a, ab, bc, a, bc, c);
+    }
+  }
+  return out;
+}
 // f(x,y,z) < 0 이 안쪽. lo/hi: 범위, cell: 칸 크기, col(x,y,z): 색(hex) — 없으면 흰색. 오목한 곳은 조금 어둡게 굽는다.
-export function meshSDF(f, lo, hi, cell, col) {
+export function meshSDF(f, lo, hi, cell, col, fine = 2) {
   const nx = Math.ceil((hi[0] - lo[0]) / cell) + 1,
     ny = Math.ceil((hi[1] - lo[1]) / cell) + 1,
     nz = Math.ceil((hi[2] - lo[2]) / cell) + 1;
@@ -128,7 +179,8 @@ export function meshSDF(f, lo, hi, cell, col) {
       }
   const nv = pos.length / 3,
     nor = new Float32Array(nv * 3),
-    colr = new Float32Array(nv * 3),
+    hex = new Array(nv),
+    shade = new Float32Array(nv),
     e = cell * 0.5;
   for (let v = 0; v < nv; v++) {
     const x = pos[v * 3],
@@ -147,10 +199,8 @@ export function meshSDF(f, lo, hi, cell, col) {
     const a = 0.05,
       ao = Math.min(1, Math.max(0, f(x + gx * a, y + gy * a, z + gz * a) / a)),
       sh = 0.45 + 0.55 * ao;
-    _c.set(col ? col(x, y, z) : 0xffffff);
-    colr[v * 3] = _c.r * sh;
-    colr[v * 3 + 1] = _c.g * sh;
-    colr[v * 3 + 2] = _c.b * sh;
+    hex[v] = col ? col(x, y, z) : 0xffffff;
+    shade[v] = sh;
   }
   const idx = [],
     d = [1, nx, nx * ny],
@@ -193,10 +243,32 @@ export function meshSDF(f, lo, hi, cell, col) {
       idx[t + 2] = s;
     }
   }
+  let N2 = Array.from(nor),
+    S2 = Array.from(shade),
+    I2 = idx;
+  // 색 경계만 잘게 나눈다. 무늬가 온몸에 퍼진 물체(깍두기 바퀴 등)는 면이 몇 배로 불어나므로 한도에서 멈춘다
+  if (col)
+    for (let k = 0, base = I2.length; k < fine; k++) {
+      const keep = [pos.length, N2.length, hex.length, S2.length],
+        r = refine(pos, N2, hex, S2, I2, col);
+      if (r.length > base * 1.8) {
+        [pos, N2, hex, S2].forEach((l, i) => (l.length = keep[i]));
+        break;
+      }
+      I2 = r;
+    }
+  const n2 = pos.length / 3,
+    colr = new Float32Array(n2 * 3);
+  for (let v = 0; v < n2; v++) {
+    _c.set(hex[v]);
+    colr[v * 3] = _c.r * S2[v];
+    colr[v * 3 + 1] = _c.g * S2[v];
+    colr[v * 3 + 2] = _c.b * S2[v];
+  }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(N2, 3));
   g.setAttribute('color', new THREE.BufferAttribute(colr, 3));
-  g.setIndex(idx);
+  g.setIndex(I2);
   return g;
 }

@@ -1,7 +1,9 @@
 // 진흙 질주의 코스: 높이 함수 하나를 물리와 화면이 같이 쓴다. 타 넘는 바위도 높이 함수에 들어 있다.
 import * as THREE from "three";
-import { lit } from "../../../engine/scenery.js";
+import { lit, rockHook, GROUND_DETAIL } from "../../../engine/scenery.js";
 import { spruce, boulder } from "../../../engine/props.js";
+import { mergeVertices, toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { stakeGeo, stakeMat } from "../../../engine/gear.js";
 import { makeMaterials } from "../../../engine/materials.js";
 
 export const START = 40;
@@ -274,11 +276,11 @@ export function buildCourse(scene) {
         { vec3 gWp = vFogV + cameraPosition; float gD = length(vFogV), gNear = 1.0 - smoothstep(40.0, 140.0, gD);
           float mud = smoothstep(0.15, 0.07, diffuseColor.r) * step(diffuseColor.g, diffuseColor.r);
           float n1 = vnoise(gWp.xz * 1.9), n2 = vnoise(gWp.xz * 0.37 + 5.0), n3 = vnoise(gWp.xz * 7.0);
-          float n4 = vnoise(gWp.xz * 19.0), peb = smoothstep(0.7, 0.82, vnoise(gWp.xz * 4.3 + 11.0)) * gNear;
+          float n4 = vnoise(gWp.xz * 19.0), peb = smoothstep(0.74, 0.8, vnoise(gWp.xz * 9.5 + 11.0)) * gNear * smoothstep(0.35, 0.6, n2);
           diffuseColor.rgb *= mix(1.0, 0.6 + 0.5 * n1 + 0.3 * n2 + 0.34 * (n3 - 0.5) * gNear + 0.22 * (n4 - 0.5) * gNear, 1.0 - 0.6 * mud);
           // 자갈 박힌 자리와 마른 흙의 갈라진 결
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.2, 0.19, 0.175) * (0.6 + 0.8 * n4), peb * (1.0 - mud) * 0.75);
-          diffuseColor.rgb *= 1.0 - 0.3 * gNear * (1.0 - mud) * smoothstep(0.42, 0.5, abs(vnoise(gWp.xz * 0.9 + 3.0) - 0.5) * 2.0 + 0.3 * n3) * step(diffuseColor.g, diffuseColor.r * 1.05);
+          diffuseColor.rgb *= 1.0 - 0.14 * gNear * (1.0 - mud) * smoothstep(0.3, 0.7, vnoise(gWp.xz * vec2(3.2, 0.5) + 3.0) + 0.3 * n3 - 0.15); // 달려온 방향으로 쓸린 결
           // 젖은 진흙: 하늘빛이 비치고 해 쪽에서 번들거린다
           // 비: 흙이 젖어 어두워지고, 웅덩이에는 하늘이 비치며 빗방울 동심원이 번진다
           float pud = smoothstep(0.4, 0.6, vPud + (n2 - 0.5) * 0.3) * uWet * (1.0 - mud);
@@ -293,7 +295,8 @@ export function buildCourse(scene) {
           float fres = pow(1.0 - max(dot(gV, (viewMatrix * vec4(gN, 0.0)).xyz), 0.0), 3.0);
           vec3 gVw = inverseTransformDirection(gV, viewMatrix);
           float glint = pow(max(dot(normalize(gVw + uSunDir), gN), 0.0), 70.0);
-          totalEmissiveRadiance += mud * (uHor * 0.07 * fres + vec3(1.0, 0.92, 0.78) * glint * 0.9) + pud * (uHor * (0.04 + 0.34 * fres) + vec3(1.0, 0.95, 0.85) * glint * 0.6) + ring * uHor * 0.2; }`,
+          totalEmissiveRadiance += mud * (uHor * 0.07 * fres + vec3(1.0, 0.92, 0.78) * glint * 0.9) + pud * (uHor * (0.04 + 0.34 * fres) + vec3(1.0, 0.95, 0.85) * glint * 0.6) + ring * uHor * 0.2; }
+          ${GROUND_DETAIL({ scale: 0.55, s0: 0.8, s1: 0.6, rock: [0.2, 0.18, 0.155], rock2: [0.27, 0.235, 0.195], far: 240, tuft: 0.55 })}`,
         );
       },
     );
@@ -374,8 +377,8 @@ export function buildCourse(scene) {
 
   // ── 타 넘는 바위의 모양: 높이 함수 그대로(보이는 것과 밟는 것이 같다)
   {
-    const RING = 7,
-      SEG = 18,
+    const RING = 10,
+      SEG = 30,
       pos = [],
       col = [],
       idx = [];
@@ -383,7 +386,7 @@ export function buildCourse(scene) {
       const o = pos.length / 3,
         tone = 0.8 + rand() * 0.35;
       pos.push(k.x, ground0(k.x, k.z) + rockH(k, k.x, k.z), k.z);
-      col.push(0.21 * tone, 0.2 * tone, 0.185 * tone);
+      col.push(0.2 * tone, 0.182 * tone, 0.16 * tone);
       for (let r = 1; r <= RING + 1; r++)
         for (let a = 0; a < SEG; a++) {
           const ang = (a / SEG) * 6.2832,
@@ -397,7 +400,7 @@ export function buildCourse(scene) {
           const sh =
             tone *
             (0.72 + 0.28 * t + 0.14 * (hash(a + r * 7, k.p1 * 10) - 0.5));
-          col.push(0.21 * sh, 0.198 * sh, 0.18 * sh);
+          col.push(0.2 * sh, 0.182 * sh, 0.16 * sh);
         }
       for (let a = 0; a < SEG; a++)
         idx.push(o, o + 1 + ((a + 1) % SEG), o + 1 + a);
@@ -416,11 +419,9 @@ export function buildCourse(scene) {
     const mesh = new THREE.Mesh(
       geo,
       lit(
-        new THREE.MeshLambertMaterial({
-          vertexColors: true,
-          flatShading: true,
-        }),
-        "std_rockflat",
+        new THREE.MeshLambertMaterial({ vertexColors: true }),
+        "std_rockbig",
+        rockHook({ scale: 1.3, moss: 0.25, far: 130, bump: 0.6 }),
       ),
     );
     mesh.castShadow = mesh.receiveShadow = true;
@@ -452,39 +453,50 @@ export function buildCourse(scene) {
   };
   // 모난 바위: 상자를 찌그러뜨린 덩어리(면이 서 있다)
   {
-    const g0 = new THREE.BoxGeometry(1.7, 1.9, 1.5, 3, 3, 3),
-      pa = g0.attributes.position;
+    // 상자를 잘게 나눠 모서리를 둥글리고, 비스듬한 평면으로 여러 번 떼어 낸 자국과 지층 턱을 준다(부딪히는 크기는 그대로)
+    const g0 = mergeVertices(new THREE.BoxGeometry(2, 2, 2, 14, 14, 14).deleteAttribute("uv").deleteAttribute("normal")),
+      pa = g0.attributes.position,
+      v = new THREE.Vector3(),
+      cuts = [
+        [0.8, 0.55, 0.2, 0.98],
+        [-0.7, 0.6, 0.4, 1.0],
+        [0.2, 0.7, -0.7, 1.02],
+        [-0.3, 0.9, -0.2, 0.93],
+        [0.9, 0.1, -0.5, 1.08],
+        [-0.85, -0.1, -0.55, 1.1],
+        [0.35, 0.3, 0.9, 1.04],
+      ].map(([a, b, c, d]) => [new THREE.Vector3(a, b, c).normalize(), d]);
     for (let i = 0; i < pa.count; i++) {
-      const x = pa.getX(i),
-        y = pa.getY(i),
-        z = pa.getZ(i),
-        j = (a) => (hash(x * 3.1 + a, y * 5.3 + z * 7.7) - 0.5) * 0.3,
-        tp = 1 - 0.12 * (y / 0.95); // 위로 갈수록 살짝 좁다
-      pa.setXYZ(i, (x + j(1)) * tp, y + j(2) * 0.7 + 0.75, (z + j(3)) * tp);
+      v.fromBufferAttribute(pa, i);
+      const l = Math.pow(Math.pow(abs(v.x), 6) + Math.pow(abs(v.y), 6) + Math.pow(abs(v.z), 6), 1 / 6);
+      v.divideScalar(l); // 모서리가 닳은 상자
+      for (const [n, d] of cuts) {
+        const t = v.dot(n) - d;
+        if (t > 0) v.addScaledVector(n, -t);
+      }
+      const n1 = vnoise(v.x * 1.7 + v.y * 0.9 + 3, v.z * 1.7 - v.y * 1.1) - 0.5,
+        n2 = vnoise(v.x * 4.3 + v.y * 3.1, v.z * 4.3 + v.y * 2.3 + 9) - 0.5,
+        lay = abs((((v.y * 1.9 + v.x * 0.35 + n1 * 0.8 + 9) % 1) + 1) % 1 - 0.5) * 2;
+      const k = 1 + n1 * 0.16 + n2 * 0.07 - max(0, 0.34 - lay) * 0.14;
+      const ft = 1 + 0.16 * sst(-0.2, -1, v.y); // 밑동은 넓어지며 땅속까지 박힌다(비탈에서도 뜨지 않게)
+      pa.setXYZ(i, v.x * 0.86 * k * ft * (1 - 0.07 * v.y), v.y < 0 ? v.y * 1.75 * k + 0.75 : v.y * 0.95 * k + 0.75, v.z * 0.78 * k * ft * (1 - 0.07 * v.y));
     }
-    const g = g0.toNonIndexed();
-    g.computeVertexNormals();
-    const n = g.attributes.position.count,
+    g0.computeVertexNormals();
+    const g = toCreasedNormals(g0, 0.7),
+      n = g.attributes.position.count,
       col = new Float32Array(n * 3);
-    for (let i = 0; i < n; i += 3) {
-      const y =
-          (g.attributes.position.getY(i) +
-            g.attributes.position.getY(i + 1) +
-            g.attributes.position.getY(i + 2)) /
-          3,
-        t = 0.2 + 0.07 * hash(i, 3) + 0.05 * Math.sin(y * 9); // 층층이 결
-      for (let k = 0; k < 3; k++)
-        col.set([t * 1.08, t * 0.98, t * 0.9], (i + k) * 3);
+    for (let i = 0; i < n; i++) {
+      const y = g.attributes.position.getY(i),
+        t = 0.21 * (0.62 + 0.38 * sst(-0.2, 0.6, y)); // 밑동은 흙이 튀어 어둡다
+      col.set([t * 1.06, t * 0.98, t * 0.88], i * 3);
     }
     g.setAttribute("color", new THREE.BufferAttribute(col, 3));
     place(
       g,
       lit(
-        new THREE.MeshLambertMaterial({
-          vertexColors: true,
-          flatShading: true,
-        }),
-        "std_rockflat",
+        new THREE.MeshLambertMaterial({ vertexColors: true }),
+        "std_rockbig",
+        rockHook({ scale: 1.3, moss: 0.25, far: 130, bump: 0.6 }),
       ),
       boulders,
       0.12,
@@ -554,11 +566,9 @@ export function buildCourse(scene) {
       for (const sg of [-1, 1])
         for (const dd of [7, 9])
           list.push({ s: GAP.a - ds, d: sg * dd, sc: 1.6, hot: true });
-    const geo = new THREE.CylinderGeometry(0.07, 0.09, 1.5, 6);
-    geo.translate(0, 0.75, 0);
     const im = place(
-      geo,
-      lit(new THREE.MeshLambertMaterial({ color: 0xffffff }), "plain"),
+      stakeGeo(1.5, 0.085),
+      stakeMat(),
       list,
       0,
       0.12,

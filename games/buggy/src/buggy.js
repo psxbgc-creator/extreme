@@ -17,6 +17,20 @@ import {
   BACK,
 } from "../../../engine/body.js";
 
+import { blockG } from "../../../engine/gear.js";
+// 바람에 물결치는 제비꼬리 깃발(가로 0.3, 끝으로 갈수록 크게 휜다)
+function flagG() {
+  const g = new THREE.PlaneGeometry(0.3, 0.17, 14, 6),
+    p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const u = 0.5 - p.getX(i) / 0.3, // 깃대 쪽이 0
+      v = p.getY(i) / 0.17;
+    p.setXYZ(i, 0.13 - u * 0.29 + u * u * (0.5 - Math.abs(v)) * 0.14, v * 0.17 * (1 - 0.18 * u) - u * u * 0.035, 0.035 * u * Math.sin(u * 8 + v * 1.2));
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
 // 바퀴 자리(차 기준): 앞 왼쪽, 앞 오른쪽, 뒤 왼쪽, 뒤 오른쪽. y 는 무게중심에서 서스펜션 위 끝까지
 export const WHEELS = [
   [-0.82, -1.18],
@@ -420,10 +434,16 @@ export function makeBuggy() {
   both((s) => lamp(s * 0.3, 0.0, -1.42, 0.075));
   // 예비 연료통, 뒤 번호판
   {
-    const g = new THREE.BoxGeometry(0.16, 0.3, 0.2);
-    g.translate(-0.3, 0.42, 0.98);
-    add(redM, g);
-    const g2 = new THREE.BoxGeometry(0.26, 0.13, 0.012);
+    // 눌러 찍은 X 무늬·손잡이 셋·주둥이가 있는 쇠 연료통
+    const at = (m, g, x, y, z) => (g.translate(-0.3 + x, 0.42 + y, 0.98 + z), add(m, g));
+    at(redM, blockG(0.15, 0.27, 0.2, 0.022), 0, -0.012, 0);
+    for (const sx of [-1, 1]) {
+      for (const r of [-1, 1]) at(redM, new THREE.CylinderGeometry(0.007, 0.007, 0.22, 6).rotateX(r * 0.62), sx * 0.075, -0.01, 0);
+      at(darkM, new THREE.BoxGeometry(0.158, 0.022, 0.206), 0, sx * 0.075 - 0.01, 0); // 묶는 끈
+    }
+    for (const z of [-0.03, 0.01, 0.05]) at(redM, new THREE.TorusGeometry(0.035, 0.007, 6, 12, Math.PI), 0, 0.125, z);
+    at(darkM, new THREE.CylinderGeometry(0.02, 0.024, 0.05, 10).rotateX(-0.5), 0, 0.14, -0.075);
+    const g2 = blockG(0.26, 0.13, 0.014, 0.005);
     g2.translate(0, 0.18, 1.45);
     add(
       lit(
@@ -445,7 +465,7 @@ export function makeBuggy() {
     g.translate(0, 0.75, 0);
     whip.add(new THREE.Mesh(g, darkM));
     const f = new THREE.Mesh(
-      new THREE.PlaneGeometry(0.26, 0.16),
+      flagG(),
       lit(
         new THREE.MeshLambertMaterial({
           color: 0xe8432a,

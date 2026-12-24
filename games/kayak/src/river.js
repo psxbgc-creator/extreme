@@ -1,7 +1,8 @@
 // 급류 카약의 물길: 숲 골짜기를 굽이쳐 내려가 호숫가 마을에 닿는 강. 물 높이·폭·유속을 0.5m 표로 만들어 물리와 화면이 같이 쓴다.
 // 구간(순서 고정, 배치만 판마다 바뀜): 0 여울(물결) · 1 바위 여울 · 2 폭포 · 3 협곡 급류 · 4 소용돌이. 마지막은 잔잔한 호수와 마을.
 import * as THREE from "three";
-import { lit, U } from "../../../engine/scenery.js";
+import { lit, U, rockHook, groundDetail } from "../../../engine/scenery.js";
+import { buoyGeo } from "../../../engine/gear.js";
 import { spruce, boulder } from "../../../engine/props.js";
 import { makeVillage } from "../../../engine/extras.js";
 import { makeFinish } from "../../../engine/finish.js";
@@ -575,10 +576,9 @@ export class Course {
         float dn = vnoise(wp.xz * 1.1) * 0.5 + vnoise(wp.xz * 4.3) * 0.3 + vnoise(wp.xz * 0.23) * 0.2;
         diffuseColor.rgb *= mix(1.0, 0.68 + 0.64 * dn, smoothstep(420.0, 30.0, fd));
         diffuseColor.rgb *= 0.88 + 0.26 * vnoise(wp.xz * 0.05);
-        vec3 twn = inverseTransformDirection(normalize(vNormal), viewMatrix); float steep = smoothstep(0.78, 0.45, twn.y);
-        float strata = vnoise(vec2(wp.y * 1.5 + vnoise(wp.xz * 0.12) * 4.0, (wp.x + wp.z) * 0.06)), crack = vnoise(vec2((wp.x - wp.z) * 0.8, wp.y * 0.1));
-        diffuseColor.rgb *= mix(1.0, (0.5 + 0.8 * strata) * (0.7 + 0.5 * smoothstep(0.25, 0.6, crack)), steep);`,
+`,
         );
+        groundDetail({ scale: 0.8, s0: 0.8, s1: 0.58, rock: [0.17, 0.155, 0.14], rock2: [0.36, 0.33, 0.29], far: 130, tuft: 0.7 })(sh);
       },
     );
     const sway = (sh) => {
@@ -638,17 +638,7 @@ export class Course {
     this.rockMat = lit(
       new THREE.MeshLambertMaterial({ vertexColors: true }),
       "rock",
-      (sh) => {
-        sh.fragmentShader = sh.fragmentShader.replace(
-          "#include <color_fragment>",
-          `#include <color_fragment>
-        vec3 rwp = vFogV + cameraPosition; vec3 rwn = inverseTransformDirection(normalize(vNormal), viewMatrix);
-        float mot = vnoise(rwp.xz * 0.9 + rwp.y * 0.7) * 0.5 + vnoise(rwp.xy * 2.6 + rwp.z * 1.9) * 0.3 + vnoise(rwp.zy * 7.0) * 0.2;
-        diffuseColor.rgb *= (0.6 + 0.8 * mot);
-        float moss = smoothstep(0.5, 0.88, rwn.y) * smoothstep(0.36, 0.6, vnoise(rwp.xz * 0.5 + 3.0) * 0.6 + mot * 0.4);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.27, 0.08) * (0.7 + 0.6 * mot), moss * 0.7);`,
-        );
-      },
+      rockHook({ scale: 0.9, moss: 0.55, far: 150, bump: 0.55 }),
     );
     this.gHi = spruce(1);
     this.gLo = spruce(0);
@@ -667,8 +657,8 @@ export class Course {
     scene.add(this.fin.group);
     this.fin.line.visible = false;
     this.buoys = new THREE.InstancedMesh(
-      new THREE.SphereGeometry(0.42, 12, 8),
-      lit(new THREE.MeshLambertMaterial({ color: 0xf2611f }), "plain"),
+      buoyGeo(),
+      lit(new THREE.MeshLambertMaterial({ vertexColors: true }), "buoy"),
       40,
     );
     this.buoys.frustumCulled = false;
@@ -872,11 +862,12 @@ export class Course {
         hw = halfW(s),
         gg = gorge(s),
         u = r(),
-        d = (r() < 0.5 ? -1 : 1) * (hw + 0.6 + u * u * (gg > 0.5 ? 3 : 26)),
+        d = (r() < 0.5 ? -1 : 1) * (hw + (gg > 0.5 ? 0.1 + u * 0.5 : 0.6 + u * u * 26)),
         x = cx(s) + d,
-        big = 0.7 + r() * r() * 3.2,
-        y = ground(x, -s);
-      p.set(x, y - big * 0.3, -s);
+        big = (0.7 + r() * r() * 3.2) * (gg > 0.5 ? 0.6 : 1),
+        y = gg > 0.5 ? waterY(s) - 0.2 : ground(x, -s); // 협곡에서는 물가 벽 밑에만(벽 중간에 매달리지 않게)
+      if (gg > 0.5 ? r() < 0.5 : Math.abs(ground(x + 1, -s) - ground(x - 1, -s)) > 1.8) continue; // 가파른 비탈에 얹힌 바위는 두지 않는다
+      p.set(x, y - big * 0.38, -s);
       e.set((r() - 0.5) * 0.6, r() * 6.28, (r() - 0.5) * 0.6);
       q.setFromEuler(e);
       sc.set(big, big * (0.7 + r() * 0.6), big * (0.8 + r() * 0.4));

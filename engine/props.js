@@ -230,7 +230,7 @@ export function boulder(seed = 3, detail = 3) {
     const v = new THREE.Vector3(r() * 2 - 1, (r() * 2 - 1) * 0.8 + 0.25, r() * 2 - 1).normalize();
     planes.push([v, 0.55 + r() * 0.3]);
   }
-  let g = new THREE.IcosahedronGeometry(1, detail);
+  let g = new THREE.IcosahedronGeometry(1, detail > 2 ? 4 : detail > 1 ? 3 : 1);
   const p = g.attributes.position,
     v = new THREE.Vector3(),
     col = [],
@@ -245,8 +245,9 @@ export function boulder(seed = 3, detail = 3) {
       if (t > 0) v.addScaledVector(n, -t);
     } // 평면으로 깎아 각진 면을 만든다
     const nz = n3(v.x * 2.3 + 7, v.y * 2.3, v.z * 2.3) - 0.5,
-      fine = n3(v.x * 7, v.y * 7 + 3, v.z * 7) - 0.5;
-    v.multiplyScalar(1 + nz * 0.22 + fine * 0.07);
+      fine = n3(v.x * 6, v.y * 6 + 3, v.z * 6) - 0.5,
+      ledge = Math.abs(((v.y * 3.1 + v.x * 0.6 + nz * 1.4 + 9) % 1) - 0.5) * 2; // 지층 턱
+    v.multiplyScalar(1 + nz * 0.24 + fine * 0.08 - Math.max(0, 0.3 - ledge) * 0.12);
     v.y *= 0.78;
     p.setXYZ(i, v.x, v.y, v.z);
     const strata = 0.5 + 0.5 * Math.sin(v.y * 13 + nz * 5); // 가로 결
@@ -258,7 +259,7 @@ export function boulder(seed = 3, detail = 3) {
     col.push(tmp.r, tmp.g, tmp.b);
   }
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g = toCreasedNormals(g, 0.62);
+  g = toCreasedNormals(g, detail > 1 ? 0.95 : 0.6);
   return g;
 }
 
@@ -394,24 +395,40 @@ export function cover() {
     b0 = C('#3a4a22'),
     b1 = C('#b9c878'),
     p = new THREE.Vector3();
-  for (const [bx, by, bz, br] of [
-    [0, 0.3, 0, 0.42],
-    [0.33, 0.22, 0.12, 0.3],
-    [-0.28, 0.2, -0.16, 0.32],
-    [0.05, 0.2, 0.34, 0.27],
-  ]) {
-    const g = new THREE.IcosahedronGeometry(1, 1),
-      a = g.attributes.position;
-    for (let i = 0; i < a.count; i++) {
-      p.fromBufferAttribute(a, i).normalize();
-      const k = 0.8 + 0.4 * h3(Math.round(p.x * 40), Math.round(p.y * 40), Math.round(p.z * 40) + bx * 9);
-      const t = p.y * 0.5 + 0.5;
-      tmp
-        .copy(b0)
-        .lerp(b1, t * t)
-        .multiplyScalar(0.8 + 0.4 * k);
-      v(bush, bx + p.x * br * k, Math.max(0, by + p.y * br * k * 0.85), bz + p.z * br * k, tmp, 1, p.x * 0.6, 0.8, p.z * 0.6);
+  // 덤불: 잎 백여 장이 가지 끝마다 뭉쳐 난다. 안쪽·아래쪽 잎은 그늘져 어둡다
+  const rb = rng(77),
+    ax = new THREE.Vector3(),
+    sd = new THREE.Vector3(),
+    up = new THREE.Vector3();
+  for (const [bx, by, bz, br, n] of [
+    [0, 0.34, 0, 0.42, 54],
+    [0.33, 0.24, 0.12, 0.3, 34],
+    [-0.28, 0.22, -0.16, 0.32, 36],
+    [0.05, 0.22, 0.34, 0.27, 30],
+  ])
+    for (let i = 0; i < n; i++) {
+      const y = 1 - 1.55 * ((i + 0.5) / n),
+        a = i * 2.39996,
+        q = Math.sqrt(Math.max(0, 1 - y * y)),
+        dep = 0.72 + 0.36 * rb();
+      p.set(Math.cos(a) * q, y, Math.sin(a) * q);
+      const x0 = bx + p.x * br * dep,
+        y0 = Math.max(0.02, by + p.y * br * dep * 0.9),
+        z0 = bz + p.z * br * dep;
+      ax.set(p.x + (rb() - 0.5) * 1.2, p.y * 0.6 + 0.35 + (rb() - 0.5) * 0.8, p.z + (rb() - 0.5) * 1.2).normalize(); // 잎이 뻗는 쪽
+      sd.set(rb() - 0.5, rb() - 0.5, rb() - 0.5).cross(ax).normalize();
+      up.crossVectors(ax, sd);
+      const L = 0.13 + rb() * 0.1,
+        W = L * 0.3,
+        lt = (0.35 + 0.65 * (p.y * 0.5 + 0.5)) * ((dep - 0.6) / 0.48) * (0.8 + 0.4 * rb());
+      const at = (u, w, dn, c) => v(bush, x0 + ax.x * L * u + sd.x * W * w - up.x * dn, Math.max(0, y0 + ax.y * L * u + sd.y * W * w - up.y * dn), z0 + ax.z * L * u + sd.z * W * w - up.z * dn, c, 1, p.x * 0.7 + up.x * 0.25, 0.75, p.z * 0.7 + up.z * 0.25);
+      const cb = tmp.copy(b0).lerp(b1, lt * 0.6).clone(),
+        ct = tmp.copy(b0).lerp(b1, Math.min(1, lt * 1.1)).clone();
+      for (const g of [1, -1]) {
+        at(0, 0, 0, cb);
+        at(0.45, g, 0.012, g > 0 ? ct : cb);
+        at(1, 0, 0.02, ct);
+      }
     }
-  }
   return { clump: fin(clump), tall: fin(tall), flower: fin(flower), bush: fin(bush) };
 }

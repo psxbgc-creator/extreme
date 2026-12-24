@@ -79,14 +79,17 @@ const spray = (() => {
     transparent: true,
     depthWrite: false,
     uniforms: { ...U, uPx: { value: 600 } },
-    vertexShader: `attribute vec3 aData; uniform float uPx; uniform vec3 uSunDir; varying float vA; varying float vPh;
-      void main(){ vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;
+    vertexShader: `attribute vec3 aData; uniform float uPx; uniform vec3 uSunDir; varying float vA; varying float vPh; varying float vR;
+      void main(){ vR = fract(aData.y * 91.7 + aData.z * 53.1); vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;
         gl_PointSize = aData.y * (0.6 + aData.x * 1.8) * uPx / max(-mv.z, 0.4);
         vA = aData.z * pow(1.0 - aData.x, 1.3) * smoothstep(0.0, 0.06, aData.x);
         vPh = pow(max(dot(normalize(position - cameraPosition), uSunDir), 0.0), 4.0); }`,
-    fragmentShader: `precision highp float; uniform vec3 uGlow; uniform vec3 uHor; varying float vA; varying float vPh;
-      void main(){ vec2 q = gl_PointCoord - 0.5; float r = dot(q, q) * 4.0; float a = smoothstep(1.0, 0.0, r); a *= a;
-        vec3 c = vec3(0.93, 0.97, 1.0) * (uHor * 0.5 + 0.5) + uGlow * vPh * 0.5; gl_FragColor = vec4(c, a * vA); }`,
+    fragmentShader: `precision highp float; uniform vec3 uGlow; uniform vec3 uHor; varying float vA; varying float vPh; varying float vR;
+      float hh(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
+      float nz(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(hh(i), hh(i+vec2(1,0)), f.x), mix(hh(i+vec2(0,1)), hh(i+vec2(1,1)), f.x), f.y); }
+      void main(){ vec2 q = gl_PointCoord - 0.5; float r = dot(q, q) * 4.0; float cl = nz(q * 7.0 + vR * 50.0), dr = nz(q * 19.0 + vR * 90.0);
+        float a = smoothstep(1.0, 0.1, r) * (smoothstep(0.35, 0.8, cl) * 0.5 + smoothstep(0.62, 0.78, dr) * 0.75); // 둥근 공이 아니라 물안개 가닥 + 물방울
+        if (a < 0.01) discard; vec3 c = vec3(0.93, 0.97, 1.0) * (uHor * 0.5 + 0.5) + uGlow * vPh * 0.5; gl_FragColor = vec4(c, a * vA); }`,
   });
   const pts = new THREE.Points(g, m);
   pts.frustumCulled = false;

@@ -20,7 +20,8 @@ for (const g of games) {
     legalComments: 'none',
   });
   const js = out.outputFiles[0].text.replace(/<\/script/g, '<\\/script'); // 코드 안의 </script 가 HTML 을 끊지 않게
-  const html = readFileSync(join(dir, 'template.html'), 'utf8').replace('/*__CODE__*/', () => js);
+  const ui = readFileSync(join(root, 'engine/ui.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\s*\n\s*/g, '');
+  const html = readFileSync(join(dir, 'template.html'), 'utf8').replace('</head>', () => `<style>${ui}</style>\n</head>`).replace('/*__CODE__*/', () => js);
   mkdirSync(join(dir, 'dist'), { recursive: true });
   writeFileSync(join(dir, 'dist/index.html'), html);
   console.log(g.padEnd(8), 'dist/index.html', (html.length / 1024).toFixed(0) + ' KB');

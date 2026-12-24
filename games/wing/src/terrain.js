@@ -1,7 +1,7 @@
 // 윙슈트 코스: 산꼭대기에서 호숫가 마을까지 이어지는 긴 골짜기. 높이 함수 하나(ground)를 물리와 화면이 같이 쓴다.
 // 구간(판마다 배치가 바뀜): 0 급경사 · 1 고개(옆에 낮은 틈) · 2 협곡 · 3 바위기둥 숲 · 4 바위 문. 마지막은 평평한 마을(착지).
 import * as THREE from "three";
-import { lit, U } from "../../../engine/scenery.js";
+import { lit, U, rockHook, groundDetail } from "../../../engine/scenery.js";
 import { spruce, boulder } from "../../../engine/props.js";
 import { waterMaterial, makeVillage } from "../../../engine/extras.js";
 import { makeFinish } from "../../../engine/finish.js";
@@ -350,43 +350,65 @@ const PAL = {
   bed: C("#474b45"),
 };
 function spireGeo() {
-  // 바위기둥: 밑이 넓고 위로 가늘어지는 기둥. 밑면 반지름 1, 높이 1
-  const g = new THREE.CylinderGeometry(0.42, 1.12, 1, 11, 9, false).translate(
-      0,
-      0.5,
-      0,
-    ),
-    p = g.attributes.position,
+  // 바위기둥: 밑이 넓고, 세로로 갈라진 몇 개의 기둥이 붙어 선 모양. 꼭대기는 잘린 면이 아니라 높이가 다른 봉우리들로 끝난다. 밑면 반지름 1, 높이 1
+  const NA = 36,
+    NY = 30,
+    pos = [],
     col = [],
-    c0 = C("#5c5754"),
-    c1 = C("#a09a90"),
+    idx = [],
+    c0 = C("#4d4844"),
+    c1 = C("#a29a8e"),
     tmp = new THREE.Color();
-  for (let i = 0; i < p.count; i++) {
-    const x = p.getX(i),
-      y = p.getY(i),
-      z = p.getZ(i),
-      an = Math.atan2(z, x),
-      k =
-        0.78 +
-        0.5 * vnoise(an * 1.9 + 5, y * 5) +
-        0.18 * Math.sin(y * 21 + an * 2),
-      ledge = 1 + 0.12 * Math.sin(y * 34);
-    p.setXYZ(
-      i,
-      x * k * ledge + 0.12 * Math.sin(y * 4.1),
-      y,
-      z * k * ledge + 0.1 * Math.cos(y * 3.3),
-    );
-    tmp.copy(c0).lerp(c1, 0.3 + 0.5 * vnoise(an * 3, y * 9) + 0.2 * y);
-    col.push(tmp.r, tmp.g, tmp.b);
+  // 기둥 줄기 다섯: [각도, 중심 거리, 굵기, 꼭대기 높이]
+  const ribs = [
+    [0.3, 0.2, 0.86, 1],
+    [1.7, 0.42, 0.62, 0.9],
+    [2.9, 0.46, 0.6, 0.8],
+    [4.1, 0.4, 0.66, 0.94],
+    [5.4, 0.46, 0.58, 0.72],
+  ];
+  for (let j = 0; j <= NY; j++) {
+    const v = j / NY,
+      y = v < 0.6 ? (v / 0.6) * 0.66 : 0.66 + ((v - 0.6) / 0.4) * 0.34;
+    for (let i = 0; i <= NA; i++) {
+      const a = ((i % NA) / NA) * Math.PI * 2;
+      let R = 0;
+      for (const [ra, d, w, top] of ribs) {
+        const end = 1 - Math.pow(Math.min(1, Math.max(0, (y - top * 0.72) / (top * 0.28))), 2.6),
+          ww = w * Math.sqrt(Math.max(0, end)),
+          dc = Math.cos(a - ra) * d,
+          q = ww * ww - d * d * Math.sin(a - ra) ** 2;
+        if (q > 0) R = Math.max(R, dc + Math.sqrt(q));
+      }
+      const taper = 1.06 - 0.42 * Math.pow(y, 0.8),
+        led = (y * 11 + 1.3 * vnoise(a * 1.2 + 3, y * 3)) % 1,
+        n = vnoise(Math.cos(a) * 2.4 + 9, Math.sin(a) * 2.4 + y * 9),
+        n2 = vnoise(Math.cos(a) * 6 + 2, Math.sin(a) * 6 + y * 24);
+      R = Math.max(R, 0.02) * taper * (0.84 + 0.24 * n + 0.1 * n2 + 0.07 * led);
+      if (j === NY) R = 0.02;
+      pos.push(Math.cos(a) * R + 0.05 * Math.sin(y * 4.1), y, Math.sin(a) * R + 0.05 * Math.cos(y * 3.3));
+      tmp.copy(c0).lerp(c1, Math.min(1, 0.12 + 0.55 * n + 0.2 * led + 0.25 * y));
+      col.push(tmp.r, tmp.g, tmp.b);
+    }
   }
+  for (let j = 0; j < NY; j++)
+    for (let i = 0; i < NA; i++) {
+      const p = j * (NA + 1) + i,
+        q = p + NA + 1;
+      idx.push(p, q, p + 1, p + 1, q, q + 1);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
   g.computeVertexNormals();
+  const N = g.attributes.normal; // 이음매의 법선을 맞춘다
+  for (let j = 0; j <= NY; j++) N.copyAt(j * (NA + 1) + NA, N, j * (NA + 1));
   return g;
 }
 function blockGeo(seed) {
   // 바위 문을 이루는 덩어리: 단위 상자를 잘게 나눠 울퉁불퉁하게
-  const g = new THREE.BoxGeometry(1, 1, 1, 9, 9, 3),
+  const g = new THREE.BoxGeometry(1, 1, 1, 22, 28, 5),
     p = g.attributes.position,
     col = [],
     c0 = C("#5c5754"),
@@ -398,7 +420,10 @@ function blockGeo(seed) {
       z = p.getZ(i),
       n = vnoise(x * 5 + seed, y * 6 + z * 3) - 0.5,
       n2 = vnoise(x * 13 + z * 5, y * 15 + seed) - 0.5;
-    p.setXYZ(i, x + n * 0.05, y + n2 * 0.03, z + (n + n2 * 0.5) * 0.5);
+    const ex = Math.max(0, Math.abs(x) - 0.44) / 0.06,
+      ey = Math.max(0, Math.abs(y) - 0.46) / 0.04, // 모서리는 깎여 둥글다
+      rd = 1 - 0.55 * Math.min(1, ex * ex + ey * ey);
+    p.setXYZ(i, x + n * 0.05, y + n2 * 0.03, z * rd + (n + n2 * 0.5) * 0.5);
     tmp.copy(c0).lerp(c1, 0.45 + n + n2 * 0.5 + 0.15 * Math.sin(y * 30));
     col.push(tmp.r, tmp.g, tmp.b);
   }
@@ -428,6 +453,7 @@ export class Course {
         diffuseColor.rgb *= mix(1.0, 0.70 + 0.62 * dn, smoothstep(700.0, 60.0, fd));
         diffuseColor.rgb *= 0.88 + 0.26 * vnoise(wp.xz * 0.035) ;`,
         );
+        groundDetail({ scale: 0.12, s0: 0.82, s1: 0.6, rock: [0.17, 0.155, 0.145], rock2: [0.4, 0.365, 0.33], far: 520, tuft: 0.8 })(sh);
       },
     );
     const sway = (sh) => {
@@ -487,18 +513,7 @@ export class Course {
     this.rockMat = lit(
       new THREE.MeshLambertMaterial({ vertexColors: true }),
       "rock",
-      (sh) => {
-        sh.fragmentShader = sh.fragmentShader.replace(
-          "#include <color_fragment>",
-          `#include <color_fragment>
-        vec3 rwp = vFogV + cameraPosition; vec3 rwn = inverseTransformDirection(normalize(vNormal), viewMatrix);
-        float mot = vnoise(rwp.xz * 0.5 + rwp.y * 0.4) * 0.5 + vnoise(rwp.xy * 1.6 + rwp.z * 1.2) * 0.3 + vnoise(rwp.zy * 5.0) * 0.2;
-        float strata = 0.5 + 0.5 * sin(rwp.y * 1.3 + mot * 6.0);
-        diffuseColor.rgb *= (0.6 + 0.8 * mot) * (0.86 + 0.2 * strata);
-        float moss = smoothstep(0.5, 0.88, rwn.y) * smoothstep(0.36, 0.6, vnoise(rwp.xz * 0.3 + 3.0) * 0.6 + mot * 0.4);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.25, 0.08) * (0.7 + 0.6 * mot), moss * 0.8);`,
-        );
-      },
+      rockHook({ scale: 0.22, moss: 0.6, far: 900, bump: 0.8 }),
     );
     this.gHi = spruce(1);
     this.gLo = spruce(0);
@@ -770,6 +785,10 @@ export class Course {
       )
         continue;
       const y = ground(x, z);
+      if (Math.abs(ground(x + 3, z) - ground(x - 3, z)) > 4.6) {
+        r(), r(), r(), r(), r(); // 비탈이 가파르면 바위가 매달려 보이니 두지 않는다(난수 순서는 그대로)
+        continue;
+      }
       p.set(x, y - big * 0.25, z);
       e.set((r() - 0.5) * 0.6, r() * 6.28, (r() - 0.5) * 0.6);
       q.setFromEuler(e);

@@ -1,5 +1,6 @@
 // 배경 키트: 하늘(대기 그라데이션·해·새털구름·먼 산맥 3겹·별), 하늘색을 따라가는 안개, 시간대 프리셋, 후처리.
 // 그림 파일 없음. three.js 기본 재질에 lit()만 씌우면 같은 안개·빛을 쓴다.
+import { mountainPano, PANO_GLSL, T0, T1, FAR } from "./pano.js";
 import * as THREE from "three";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
@@ -314,6 +315,20 @@ export const U = {
   uNear: { value: new THREE.Vector4(0, 0, 0, 0) },
 };
 
+// 바위 결(입체 잡음): 덩어리 + 비스듬한 지층 + 금. rockN 은 그 높낮이로 면의 방향을 흔들어 빛과 그늘이 지게 한다
+const ROCK_LIB = /* glsl */ `
+float h31(vec3 p){ p = fract(mod(p, 289.0) * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+float vn3(vec3 p){ vec3 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+  return mix(mix(mix(h31(i), h31(i+vec3(1,0,0)), f.x), mix(h31(i+vec3(0,1,0)), h31(i+vec3(1,1,0)), f.x), f.y),
+             mix(mix(h31(i+vec3(0,0,1)), h31(i+vec3(1,0,1)), f.x), mix(h31(i+vec3(0,1,1)), h31(i+vec3(1,1,1)), f.x), f.y), f.z); }
+// 큰 덩어리 → 비스듬한 지층 턱(군데군데만) → 넓게 파인 골 → 잔 거칠기. 가는 선을 긋지 않는다(지렁이 무늬가 된다)
+float rockHt(vec3 p){ float w = vn3(p * 0.45), m = vn3(p * 0.8 + 21.0); float st = p.y * 1.3 + p.x * 0.4 + p.z * 0.2 + w * 1.6 + m * 0.7; float lf = fract(st), lay = smoothstep(0.0, 0.82, lf) * smoothstep(1.0, 0.86, lf);
+  float a = vn3(p * vec3(1.7, 1.1, 1.7) + 7.0 + w * 1.5), b = vn3(p * vec3(3.9, 2.7, 3.9) + 3.0);
+  return w * 0.45 + 0.20 * lay * smoothstep(0.35, 0.65, m) + 0.42 * smoothstep(0.1, 0.75, a) + 0.24 * abs(b * 2.0 - 1.0) + 0.12 * vn3(p * 8.7); }
+vec3 rockN(vec3 n, vec3 p, float k, out float h){ h = rockHt(p); vec2 e = vec2(0.045, 0.0);
+  vec3 g = (vec3(rockHt(p + e.xyy), rockHt(p + e.yxy), rockHt(p + e.yyx)) - h) / e.x; g -= n * dot(g, n); return normalize(n - g * k); }
+`;
+
 const SKY_LIB = /* glsl */ `
 uniform vec3 uSunDir; uniform vec3 uZen; uniform vec3 uHor; uniform vec3 uGlow; uniform float uFogDen; uniform float uFogFar; uniform float uTime; uniform float uSnowK; uniform vec4 uFocus;
 vec3 atmos(vec3 d){
@@ -333,7 +348,7 @@ float fbm(vec2 p){ float a = 0.5, s = 0.0; for(int i=0;i<4;i++){ s += a*vnoise(p
 // three 기본 안개를 "보는 방향의 하늘색으로 물드는 안개"로 바꾼다 (재질을 만들기 전에 한 번)
 THREE.ShaderChunk.fog_pars_vertex = `#ifdef USE_FOG\nvarying vec3 vFogV;\n#endif`;
 THREE.ShaderChunk.fog_vertex = `#ifdef USE_FOG\nvFogV = (inverse(viewMatrix) * vec4(mvPosition.xyz, 1.0)).xyz - cameraPosition;\n#endif`;
-THREE.ShaderChunk.fog_pars_fragment = `#ifdef USE_FOG\nvarying vec3 vFogV;\n${SKY_LIB}\n#endif`;
+THREE.ShaderChunk.fog_pars_fragment = `#ifdef USE_FOG\nvarying vec3 vFogV;\n${SKY_LIB}\n${ROCK_LIB}\n#endif`;
 THREE.ShaderChunk.fog_fragment = /* glsl */ `#ifdef USE_FOG
   float fogD = length(vFogV);
   vec3 fogDir = vFogV / max(fogD, 1e-4);
@@ -369,6 +384,42 @@ export function lit(mat, key, hook) {
   return mat;
 }
 
+// 바위 재질: 가까이서는 지층과 금이 입체로 보이고, 틈은 어둡고, 하늘 보는 면에는 이끼가 낀다. scale: 1m 당 결의 촘촘함, moss: 이끼 양
+export const rockHook =
+  ({ scale = 1, moss = 0.6, far = 110, bump = 0.55 } = {}) =>
+  (sh) => {
+    sh.fragmentShader = sh.fragmentShader.replace(
+      "#include <normal_fragment_maps>",
+      `#include <normal_fragment_maps>
+      { vec3 rp = vFogV + cameraPosition; float rd = length(vFogV), rk = smoothstep(${far.toFixed(1)}, ${(far * 0.35).toFixed(1)}, rd), rh = 0.72;
+        vec3 rn = inverseTransformDirection(normal, viewMatrix); float up0 = rn.y;
+        if (rk > 0.0) { rn = rockN(rn, rp * ${scale.toFixed(3)}, ${bump.toFixed(3)} * rk, rh); normal = normalize((viewMatrix * vec4(rn, 0.0)).xyz); }
+        float big = vn3(rp * ${(scale * 0.23).toFixed(3)} + 3.0), fine = vnoise(rp.xz * ${(scale * 5).toFixed(2)} + rp.y * 3.1);
+        diffuseColor.rgb *= mix(vec3(0.86, 0.90, 0.98), vec3(1.16, 1.05, 0.90), big) * (0.86 + 0.28 * fine) * mix(1.0, smoothstep(0.18, 0.86, rh) * 0.95 + 0.28, rk);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.42, 0.43, 0.36), smoothstep(0.66, 0.8, vn3(rp * ${(scale * 2.1).toFixed(2)} + 19.0)) * 0.35 * rk);
+        float mo = smoothstep(0.45, 0.85, up0) * smoothstep(0.42, 0.62, big * 0.6 + fine * 0.4) * ${moss.toFixed(2)};
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.25, 0.07) * (0.65 + 0.7 * fine), mo); }`,
+    );
+  };
+// 땅 재질에 덧붙이는 줄: 가파른 곳을 바위로 바꾸고(지형 격자보다 촘촘한 결), 완만한 곳은 잔 기복으로 빛을 준다
+export const GROUND_DETAIL = ({ scale = 0.35, s0 = 0.8, s1 = 0.55, rock = [0.34, 0.31, 0.28], rock2 = [0.5, 0.46, 0.41], far = 260, tuft = 0.5 } = {}) => `
+      { vec3 gp = vFogV + cameraPosition; float gd = length(vFogV); vec3 gn = inverseTransformDirection(normal, viewMatrix);
+        float stp = smoothstep(${s0.toFixed(3)}, ${s1.toFixed(3)}, gn.y + (vnoise(gp.xz * 0.13 + gp.y * 0.09) - 0.5) * 0.12), gk = smoothstep(${far.toFixed(1)}, ${(far * 0.3).toFixed(1)}, gd), rh = 0.72;
+        if (stp > 0.01) { vec3 rn = gn; float gc = smoothstep(${(far * 0.25).toFixed(1)}, ${(far * 0.8).toFixed(1)}, gd) * smoothstep(${(far * 7).toFixed(1)}, ${(far * 3).toFixed(1)}, gd), rh2 = 0.72;
+          if (gk > 0.0) rn = rockN(gn, gp * ${scale.toFixed(3)}, 0.75 * gk, rh);
+          if (gc > 0.0) { rn = rockN(rn, gp * ${(scale * 0.16).toFixed(4)}, 0.9 * gc, rh2); rh = mix(rh, rh2, gc); }
+          gk = max(gk, gc * 0.85); float big = vn3(gp * vec3(0.03, 0.06, 0.03));
+          vec3 rc = mix(vec3(${rock.join(",")}), vec3(${rock2.join(",")}), big * 0.7 + 0.3 * vn3(gp * vec3(0.2, 0.5, 0.2))) * (0.80 + 0.3 * vnoise(gp.xz * 1.3 + gp.y * 0.9));
+          rc *= mix(0.9, smoothstep(0.2, 0.9, rh) + 0.22, gk); float grs = smoothstep(0.5, 0.72, gn.y + (vnoise(gp.xz * 0.5 + gp.y * 0.4) - 0.5) * 0.35);
+          diffuseColor.rgb = mix(diffuseColor.rgb, mix(rc, diffuseColor.rgb, grs * 0.55), stp); gn = normalize(mix(gn, rn, stp)); }
+        float tk = (1.0 - stp) * smoothstep(60.0, 8.0, gd) * ${tuft.toFixed(2)};
+        if (tk > 0.01) { vec2 q = gp.xz * 2.7, e = vec2(0.12, 0.0); float a0 = vnoise(q) + 0.5 * vnoise(q * 2.9); vec2 dg = vec2(vnoise(q + e.xy) + 0.5 * vnoise((q + e.xy) * 2.9), vnoise(q + e.yx) + 0.5 * vnoise((q + e.yx) * 2.9)) - a0;
+          gn = normalize(gn - vec3(dg.x, 0.0, dg.y) * 1.6 * tk); diffuseColor.rgb *= mix(1.0, 0.72 + 0.4 * a0, tk); }
+        normal = normalize((viewMatrix * vec4(gn, 0.0)).xyz); }`;
+export const groundDetail = (opt) => (sh) => {
+  sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + GROUND_DETAIL(opt));
+};
+
 // 가장자리에 하늘빛이 감기는 테두리 빛(형체가 배경에서 떠 보이게)
 export const rim = (sh) => {
   sh.fragmentShader = sh.fragmentShader.replace(
@@ -382,11 +433,8 @@ precision highp float;
 varying vec3 vDir;
 ${SKY_LIB}
 uniform vec3 uSunCol; uniform vec3 uCloud; uniform vec3 uRock; uniform vec3 uSnow; uniform float uStars; uniform float uPar; uniform float uMtn;
-float ridge(float x, float seed){
-  float s = 0.0, a = 0.5, f = 1.0;
-  for(int i=0;i<5;i++){ float n = vnoise(vec2(x*f + seed, seed*1.7)); s += a * (1.0 - abs(2.0*n - 1.0)); a *= 0.5; f *= 2.1; }
-  return s;
-}
+uniform sampler2D uPano;
+${PANO_GLSL}
 void main(){
   vec3 d = normalize(vDir);
   vec3 col = atmos(d);
@@ -435,47 +483,39 @@ void main(){
     float band = smoothstep(0.50, 0.78, b) * smoothstep(0.22, 0.05, d.y) * 0.65;
     col = mix(col, uCloud * 0.72 + uGlow * pow(max(sd,0.0), 2.0) * 0.8, band);
   }
-  // 먼 산맥 3겹 (뒤에서 앞으로)
-  float az = atan(d.x, -d.z);
-  float sunAz = atan(uSunDir.x, -uSunDir.z);
-  vec3 hz = atmos(normalize(vec3(d.x, 0.045, d.z)));
-  for(int i=0;i<3;i++){
-    if (uMtn < 0.01) break; // 산맥을 끈 장면(구름 바다 위 등)
-    float fi = float(i);
-    float fq = 2.4 + fi*1.7;
-    float x = az*fq + uPar*(0.4 + fi*0.5);
-    float base = 0.015 + (2.0 - fi)*0.028;
-    float amp = 0.20 - fi*0.035;
-    float seed = 11.0 + fi*37.0;
-    float h = base + amp * pow(ridge(x, seed), 1.6);
-    float e = 0.012;
-    float dep = max(h - d.y, 0.0);
-    // 능선에서 비스듬히 내려오는 산줄기: 깊이에 따라 좌우로 밀어 읽은 기울기 두 개를 섞는다
-    float xa = x + dep*2.6, xb = x - dep*3.4 + 5.0;
-    float sl = (ridge(xa + e, seed) - ridge(xa - e, seed)) / (2.0*e) * 0.6 + (ridge(xb + e, seed + 3.0) - ridge(xb - e, seed + 3.0)) / (2.0*e) * 0.4;
-    float g = fbm(vec2(x*13.0 + dep*20.0, d.y*120.0 + fi*5.0));
-    float face = clamp(0.5 + sl * sin(sunAz - az + 0.35) * 0.55 + (g - 0.5)*0.5, 0.0, 1.0);
-    float sunUp = smoothstep(-0.06, 0.12, uSunDir.y);
-    vec3 rock = uRock * (0.55 + 0.9*g);
-    float snowLine = base + amp*(0.46 + 0.10*fi) + (g - 0.5)*0.05 + sl*0.012;
-    float sn = smoothstep(snowLine, snowLine + 0.022, d.y);
-    vec3 mc = mix(rock, uSnow * (0.50 + 0.5*g), sn);
-    mc *= 0.42 + 1.05 * face * sunUp;
-    mc += uGlow * smoothstep(0.022, 0.0, h - d.y) * pow(max(sd, 0.0), 4.0) * 0.9;
-    float haze = 0.80 - fi*0.19;
-    mc = mix(mc, hz, haze);
-    float m = smoothstep(h + 0.0015, h - 0.0015, d.y);
-    col = mix(col, mc, m);
-  }
-  // 지평선 아래는 골짜기 안개
+  // 먼 산맥: 미리 훑어 둔 산 그림(면의 방향·거리)에 지금의 해와 하늘색으로 빛을 입힌다
   vec3 fogC = atmos(normalize(vec3(d.x, abs(d.y)*0.22 + 0.035, d.z)));
-  col = mix(col, fogC, smoothstep(0.012, -0.03, d.y));
+  float hl = max(length(d.xz), 1e-4), tt2 = d.y / hl, az = atan(d.x, -d.z) + uPar * 0.15;
+  if (uMtn > 0.01 && tt2 < ${T1.toFixed(3)}) {
+    vec4 M = texture2D(uPano, vec2(panoU(az), panoV(max(tt2, ${(T0 + 0.004).toFixed(3)}))));
+    float dist = M.b * ${FAR.toFixed(1)}, ht = tt2 * dist; vec3 rad = vec3(d.x, 0.0, d.z) / hl, tan3 = vec3(-rad.z, 0.0, rad.x);
+    float nt = M.r * 2.0 - 1.0, nr = M.g * 2.0 - 1.0; vec3 mn = normalize(tan3 * nt + rad * nr + vec3(0.0, sqrt(max(0.03, 1.0 - nt*nt - nr*nr)), 0.0));
+    vec2 mp = rad.xz * dist; float g = fbm(mp * 5.0), g2 = fbm(vec2(az * 90.0, ht * 14.0) + 5.0);
+    vec3 sl = normalize(vec3(uSunDir.x, max(uSunDir.y, 0.10), uSunDir.z)); float lam = max(dot(mn, sl), 0.0);
+    float sunUp = smoothstep(-0.06, 0.12, uSunDir.y), stp = 1.0 - mn.y;
+    vec3 rock = uRock * (0.55 + 0.9 * g2) * (0.8 + 0.4 * g);
+    vec3 wood = uRock * vec3(0.42, 0.62, 0.42) * (0.55 + 0.7 * g); // 낮은 비탈은 숲빛
+    vec3 mc = mix(wood, rock, smoothstep(-0.35, 0.25, ht + (g - 0.5) * 0.5 + stp * 0.5));
+    float sn = smoothstep(0.0, 0.5, ht - 0.30 + (g - 0.5) * 0.9 - stp * 1.5);
+    mc = mix(mc, uSnow * (0.78 + 0.3 * g), sn);
+    vec3 amb = mix(uHor, uZen, 0.45) * 1.05 + 0.10;
+    mc = mc * (amb * (0.42 + 0.38 * mn.y) + (uSunCol * 0.95 + uGlow * 0.3) * lam * 1.25 * sunUp);
+    vec3 hz = atmos(normalize(vec3(d.x, 0.045 + max(tt2, 0.0) * 0.5, d.z)));
+    float haze = 1.0 - exp(-dist * 0.075), low = smoothstep(0.02, -0.26, tt2);
+    float mist = clamp(low * 1.15 + smoothstep(0.42, 0.75, fbm(vec2(az * 6.0 + uTime * 0.004, tt2 * 26.0 + dist * 0.2))) * smoothstep(0.05, -0.05, tt2) * 0.55, 0.0, 1.0);
+    mc = mix(mc, hz, haze); mc = mix(mc, fogC, mist);
+    mc += uGlow * pow(max(sd, 0.0), 6.0) * 0.35 * haze;
+    col = mix(col, mc, M.a * uMtn);
+  }
+  if (uMtn < 0.01) col = mix(col, fogC, smoothstep(0.012, -0.03, d.y));
+  else col = mix(col, fogC, smoothstep(-0.12, -0.27, tt2));
   gl_FragColor = vec4(col, 1.0);
 }`;
 
 const FINISH = {
   uniforms: {
     tDiffuse: { value: null },
+    tBright: { value: null },
     uSunUV: { value: new THREE.Vector2(0.5, 0.7) },
     uSunVis: { value: 0 },
     uGlowC: { value: new THREE.Vector3() },
@@ -494,7 +534,7 @@ const FINISH = {
   },
   vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
   fragmentShader: /* glsl */ `
-    precision highp float; varying vec2 vUv; uniform sampler2D tDiffuse; uniform vec2 uSunUV; uniform float uSunVis; uniform vec3 uGlowC;
+    precision highp float; varying vec2 vUv; uniform sampler2D tDiffuse; uniform sampler2D tBright; uniform vec2 uSunUV; uniform float uSunVis; uniform vec3 uGlowC;
     uniform float uAspect; uniform vec3 uTint; uniform float uSat; uniform float uCon; uniform float uT; uniform float uSpeed; uniform float uBoost; uniform float uFocus; uniform float uRays; uniform float uWet; uniform float uLens; uniform vec2 uLensC;
     void main(){
       vec2 uv0 = vUv; float glint = 0.0;
@@ -516,9 +556,9 @@ const FINISH = {
       float ca = uBoost * dot(v, v) * 0.022; c.r = mix(c.r, texture2D(tDiffuse, uv0 - v * ca).r, 0.8); c.b = mix(c.b, texture2D(tDiffuse, uv0 + v * ca).b, 0.8);
       vec2 q = vUv - uSunUV; q.x *= uAspect; float r = length(q);
       // 빛줄기: 해 쪽으로 화면을 훑어 밝은 하늘이 산등성이 사이로 새어 나오게 한다
-      if (uRays * uSunVis > 0.01) { vec2 st = (uSunUV - vUv) * 0.085; vec2 pp = vUv + st * n; float acc = 0.0, wgt = 1.0;
-        for (int i = 0; i < 10; i++) { pp += st; vec3 sc = texture2D(tDiffuse, pp).rgb; acc += max(dot(sc, vec3(0.2126, 0.7152, 0.0722)) - 0.62, 0.0) * wgt; wgt *= 0.9; }
-        c += uGlowC * acc * 0.085 * uSunVis * uRays * smoothstep(1.1, 0.15, r); }
+      if (uRays * uSunVis > 0.01) { vec2 st = (uSunUV - vUv) * 0.072; vec2 pp = vUv + st * 0.5; float acc = 0.0, wgt = 1.0;
+        for (int i = 0; i < 12; i++) { vec3 sc = texture2D(tBright, pp).rgb; float bl = dot(sc, vec3(0.2126, 0.7152, 0.0722)); acc += bl / (1.0 + bl * 0.35) * wgt; wgt *= 0.9; pp += st; }
+        c += uGlowC * acc * 0.075 * uSunVis * uRays * smoothstep(1.1, 0.15, r); }
       // 렌즈에 맺히는 빛 고리
       vec2 gdir = vec2(0.5) - uSunUV; vec2 g1 = vUv - (uSunUV + gdir * 1.45); g1.x *= uAspect; vec2 g2 = vUv - (uSunUV + gdir * 1.9); g2.x *= uAspect;
       c += uGlowC * uSunVis * (0.035 * smoothstep(0.075, 0.03, length(g1)) + 0.03 * smoothstep(0.02, 0.0, abs(length(g2) - 0.11)) * smoothstep(0.0, 0.3, length(gdir)));
@@ -550,6 +590,7 @@ export class Scenery {
       uStars: { value: 0 },
       uPar: { value: 0 },
       uMtn: { value: opt.mountains === false ? 0 : 1 },
+      uPano: { value: opt.mountains === false ? null : mountainPano() },
     };
     const sky = new THREE.Mesh(
       new THREE.SphereGeometry(1, 32, 16),
@@ -585,8 +626,10 @@ export class Scenery {
     sc.bottom = -this.range;
     sc.near = 1;
     sc.far = opt.shadowFar || 1500;
-    this.sun.shadow.bias = -0.0004;
-    this.sun.shadow.normalBias = 0.07;
+    // 그림자 밀림은 그림자 한 칸 크기에 맞춘다. 거리 전체의 비율로 두면 그림자가 발밑에서 떨어져 물체가 떠 보인다
+    const texel = (2 * this.range) / sm;
+    this.sun.shadow.bias = (-0.5 * texel) / (sc.far - sc.near);
+    this.sun.shadow.normalBias = Math.max(0.03, texel * 0.6);
     scene.add(this.sun, this.sun.target);
     this.hemi = new THREE.HemisphereLight(0xffffff, 0xffffff, 1);
     scene.add(this.hemi);
@@ -609,6 +652,7 @@ export class Scenery {
     );
     this.composer.addPass(this.bloom);
     this.finish = new ShaderPass(FINISH);
+    this.finish.uniforms.tBright.value = this.bloom.renderTargetsVertical[1].texture; // 번진 밝은 곳: 빛줄기의 재료
     this.composer.addPass(this.finish);
     this.composer.addPass(new OutputPass());
 
@@ -751,6 +795,7 @@ export class Scenery {
   setBloom(on) {
     this.bloomOn = on;
     this.bloom.enabled = on;
+    if (!on) this.finish.uniforms.uRays.value = 0; // 번짐을 끄면 빛줄기 재료도 없다
   }
   // 돌리 줌 + 어안: w(0~1)만큼 카메라를 주인공 쪽으로 당기면서 화각을 같은 비율로 넓힌다.
   // 주인공 크기와 화면 위치는 그대로, 주변 땅과 배경만 늘어난다. 게임의 카메라 값은 건드리지 않고 그릴 때만 바꾼다.

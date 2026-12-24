@@ -897,15 +897,16 @@ function step(dt) {
       // 날개 끝 소용돌이: 지형에 붙었거나 부스트 중일 때
       if (P.c < 20 || G.boostT > 0)
         for (const sg of [-1, 1])
+         for (let q = 0; q < 1; q += 0.25)
           dust.emit(
-            G.x - fz * sg * 1.0 * Math.cos(G.roll),
-            G.y - sg * Math.sin(G.roll) * 0.9,
-            G.z + fx * sg * 1.0 * Math.cos(G.roll),
+            G.x - fz * sg * 1.0 * Math.cos(G.roll) - fx * G.v * dt * q,
+            G.y - sg * Math.sin(G.roll) * 0.9 - G.v * Math.sin(G.gam) * dt * q,
+            G.z + fx * sg * 1.0 * Math.cos(G.roll) - fz * G.v * dt * q,
             fx * G.v * 0.9,
             G.v * Math.sin(G.gam) * 0.9,
             fz * G.v * 0.9,
-            0.1 + (G.boostT > 0 ? 0.08 : 0),
-            0.55,
+            0.07 + (G.boostT > 0 ? 0.05 : 0),
+            0.2,
             0.42,
             1,
           );

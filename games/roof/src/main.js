@@ -681,6 +681,7 @@ function step(dtReal) {
   }
   lookStep(dtR);
   clouds.update(camera);
+  course.lod(-camera.position.z);
   kit.update(dtR, G.t, focus.set(G.x, G.y, G.z), clamp((G.v - 10) / 14, 0, 0.8) * (G.mode === "title" ? 0 : 1));
 
   // ── 화면 글자와 소리

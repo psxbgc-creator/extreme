@@ -1,7 +1,7 @@
 // 나무·바위 재질(공용). 가지 끝을 톱니처럼 잘라 내고, 바람에 흔들리고, 역광에 잎이 비치는 나무 / 얼룩과 이끼가 낀 바위.
 // props.js 의 spruce()·boulder() 로 만든 형체에 입힌다. (세 게임은 아직 각자 코스 파일 안에 같은 재질을 갖고 있다 — 합치는 일이 남았다)
 import * as THREE from 'three';
-import { lit } from './scenery.js';
+import { lit, rockHook } from './scenery.js';
 
 export function makeMaterials() {
   const sway = (sh) => {
@@ -43,16 +43,6 @@ export function makeMaterials() {
         #include <opaque_fragment>`,
         );
   });
-  const rock = lit(new THREE.MeshLambertMaterial({ vertexColors: true }), 'rock', (sh) => {
-    sh.fragmentShader = sh.fragmentShader.replace(
-      '#include <color_fragment>',
-      `#include <color_fragment>
-        vec3 rwp = vFogV + cameraPosition; vec3 rwn = inverseTransformDirection(normalize(vNormal), viewMatrix);
-        float mot = vnoise(rwp.xz * 0.9 + rwp.y * 0.7) * 0.5 + vnoise(rwp.xy * 2.6 + rwp.z * 1.9) * 0.3 + vnoise(rwp.zy * 7.0) * 0.2;
-        diffuseColor.rgb *= (0.6 + 0.8 * mot);
-        float moss = smoothstep(0.5, 0.88, rwn.y) * smoothstep(0.36, 0.6, vnoise(rwp.xz * 0.5 + 3.0) * 0.6 + mot * 0.4);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.17, 0.27, 0.08) * (0.7 + 0.6 * mot), moss * 0.7);`,
-    );
-  });
+  const rock = lit(new THREE.MeshLambertMaterial({ vertexColors: true }), 'rock', rockHook());
   return { tree, rock };
 }
