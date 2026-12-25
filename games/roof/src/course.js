@@ -170,10 +170,15 @@ export function buildCourse(scene) {
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const obstacles = [];
   const bins = new Map();
-  // 옥상 물건은 300m 마디마다 따로 묶는다: 화면 밖·먼 마디는 그리지 않는다
+  // 옥상 물건은 60m 마디마다 따로 묶는다: 화면 밖·먼 마디는 그리지 않는다
   const props = makeProps(),
-    CH = 300,
-    chunks = [];
+    CH = 60, // 짧게 나눠 두면 화면 밖·그림자 밖 구간은 그리지 않는다
+    chunks = [],
+    farChunks = [],
+    addFar = (z, geo) => {
+      const i = max(0, floor((-z + 300) / 300)); // 먼 건물의 소품: 300m 마디
+      (farChunks[i] = farChunks[i] || []).push(geo);
+    };
   let sd2 = 101;
   const rand2 = () => (sd2 = (sd2 * 16807) % 2147483647) / 2147483647; // 겉모습용 난수(장애물 자리를 정하는 난수는 건드리지 않는다)
   const add = (key, geo) => {
@@ -421,10 +426,10 @@ export function buildCourse(scene) {
         add("cap", place(box, x, ty + h2, z, ry, w2 + 0.7, 0.8, d2 + 0.7));
         ty += h2 + 0.4;
       }
-      if (rand() < 0.8) add("far", place(props.farHut, x - 1, ty, z, ry + (rand2() < 0.5 ? PI : 0), 1, 1, 1));
+      if (rand() < 0.8) addFar(z, place(props.farHut, x - 1, ty, z, ry + (rand2() < 0.5 ? PI : 0), 1, 1, 1));
       if (rand2() < 0.45) {
         const q = on(w * 0.36, -d * 0.34);
-        add("far", place(props.tank0, q[0], top + 0.45, q[1], ry, 2, 2, 2));
+        addFar(q[1], place(props.tank0, q[0], top + 0.45, q[1], ry, 2, 2, 2));
       }
     }
   }
@@ -584,6 +589,12 @@ export function buildCourse(scene) {
   const lod = (s) => {
     for (let i = 0; i < chunks.length; i++) if (meshes["props" + i]) meshes["props" + i].visible = i * CH < s + 520 && (i + 1) * CH > s - 40;
   };
+  for (const l of farChunks) {
+    if (!l) continue;
+    const m = new THREE.Mesh(mergeGeometries(l), propM);
+    m.castShadow = m.receiveShadow = false;
+    scene.add(m);
+  }
   const noShadow = new Set(["tower", "deck", "deckC", "deckT", "roofTop", "puddle", "patch", "far"]);
   for (const [k, list] of bins) {
     const mesh = new THREE.Mesh(mergeGeometries(list), mats[k]);

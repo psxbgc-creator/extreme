@@ -231,7 +231,7 @@ export function makeFlyer() {
     f,
     [-1.12, -0.36, -0.82],
     [1.12, 0.52, 1.54],
-    0.0145,
+    0.0175,
     col,
   );
   const mesh = new THREE.Mesh(

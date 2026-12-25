@@ -149,7 +149,7 @@ export function makeBoat() {
     return K.deck;
   };
   const hullMesh = new THREE.Mesh(
-    meshSDF(f, [-0.38, -0.24, -1.46], [0.38, 0.46, 1.46], 0.0175, col),
+    meshSDF(f, [-0.38, -0.24, -1.46], [0.38, 0.46, 1.46], 0.0205, col),
     lit(
       new THREE.MeshStandardMaterial({
         vertexColors: true,

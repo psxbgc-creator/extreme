@@ -377,8 +377,8 @@ export function buildCourse(scene) {
 
   // ── 타 넘는 바위의 모양: 높이 함수 그대로(보이는 것과 밟는 것이 같다)
   {
-    const RING = 10,
-      SEG = 30,
+    const RING = 8,
+      SEG = 23,
       pos = [],
       col = [],
       idx = [];
@@ -454,7 +454,7 @@ export function buildCourse(scene) {
   // 모난 바위: 상자를 찌그러뜨린 덩어리(면이 서 있다)
   {
     // 상자를 잘게 나눠 모서리를 둥글리고, 비스듬한 평면으로 여러 번 떼어 낸 자국과 지층 턱을 준다(부딪히는 크기는 그대로)
-    const g0 = mergeVertices(new THREE.BoxGeometry(2, 2, 2, 14, 14, 14).deleteAttribute("uv").deleteAttribute("normal")),
+    const g0 = mergeVertices(new THREE.BoxGeometry(2, 2, 2, 10, 10, 10).deleteAttribute("uv").deleteAttribute("normal")),
       pa = g0.attributes.position,
       v = new THREE.Vector3(),
       cuts = [

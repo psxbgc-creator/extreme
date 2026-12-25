@@ -109,7 +109,7 @@ export function headParts(kind, K) {
       k: 0.004,
       lo: [-0.125, -0.06, -0.15],
       hi: [0.125, 0.312, 0.19],
-      cell: 0.0054,
+      cell: 0.0068,
       paint(c, x, y, z) {
         const ax = abs(x);
         if (c === skin) {
@@ -167,7 +167,7 @@ export function headParts(kind, K) {
       k: 0.004,
       lo: [-0.135, -0.06, -0.226],
       hi: [0.135, 0.31, 0.165],
-      cell: 0.0062,
+      cell: 0.0076,
       paint(c, x, y, z) {
         const ax = abs(x);
         if (c === shell) {
@@ -214,7 +214,7 @@ export function headParts(kind, K) {
     k: 0.006,
     lo: [-0.13, -0.06, -0.155],
     hi: [0.13, 0.312, 0.16],
-    cell: 0.0058,
+    cell: 0.0072,
     paint(c, x, y, z) {
       const ax = abs(x);
       if (c === shell) {

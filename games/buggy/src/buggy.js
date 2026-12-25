@@ -181,6 +181,10 @@ function buildShell() {
         )
           c = K.steel; // 냉각 핀
       }
+      return c;
+    },
+    0,
+    (c, x, y, z) => {
       // 아래쪽에 낀 흙때
       const dirt =
         Math.max(0, Math.min(1, (-0.02 - y) * 3.2)) *
@@ -190,7 +194,8 @@ function buildShell() {
       return dirt > 0.02 && y < 0.9
         ? mixHex(c, K.dirt, Math.min(0.75, dirt))
         : c;
-    }, 0);
+    },
+  );
 }
 // ── 바퀴: 굵은 깍두기 타이어와 구멍 뚫린 휠. 축은 x
 function buildWheel() {
@@ -250,17 +255,14 @@ function buildWheel() {
     (x, y, z) => {
       const r = hypot(y, z);
       if (tyre(x, y, z) < rim(x, y, z))
-        return r > 0.4
-          ? mixHex(
-              0x17181b,
-              K.dirt,
-              0.35 *
-                nz(Math.floor(x * 60), Math.floor(y * 60), Math.floor(z * 60)),
-            )
-          : 0x17181b;
+        return 0x17181b;
       if (abs(r - 0.2) < 0.02 && abs(x) > 0.14) return K.red; // 테두리 고리
       return r < 0.065 ? 0x2a2d32 : 0xb9bdc4;
-    }, 0);
+    },
+    0,
+    // 바닥에 닿는 면에 묻은 흙
+    (c, x, y, z) => (c === 0x17181b && hypot(y, z) > 0.4 ? mixHex(c, K.dirt, 0.35 * nz(Math.floor(x * 60), Math.floor(y * 60), Math.floor(z * 60))) : c),
+  );
 }
 let _shell = null,
   _wheel = null;

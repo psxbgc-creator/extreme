@@ -230,7 +230,7 @@ export function boulder(seed = 3, detail = 3) {
     const v = new THREE.Vector3(r() * 2 - 1, (r() * 2 - 1) * 0.8 + 0.25, r() * 2 - 1).normalize();
     planes.push([v, 0.55 + r() * 0.3]);
   }
-  let g = new THREE.IcosahedronGeometry(1, detail > 2 ? 4 : detail > 1 ? 3 : 1);
+  let g = new THREE.IcosahedronGeometry(1, detail);
   const p = g.attributes.position,
     v = new THREE.Vector3(),
     col = [],

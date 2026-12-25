@@ -407,7 +407,7 @@ function bodyGeometry(outfit = {}) {
     if (c === T.vest2 && abs(y - 1.297) < 0.0035) return K.dark; // 앞주머니 덮개
     return c;
   };
-  const main = buildGeo(P, 0.024, [-0.74, 0.06, -0.24], [0.74, 1.66, 0.3], 0.0118, paint);
+  const main = buildGeo(P, 0.024, [-0.74, 0.06, -0.24], [0.74, 1.66, 0.3], 0.0145, paint);
   // 손: 몸보다 두 배 촘촘하게. 손가락은 쉬는 자세에서 살짝 말려 있어, 마디에서 굽히면 막대를 감아 쥔 모양이 된다
   const gb = 0.0012 + (GW < 1 ? 0 : 0.0032), // 장갑 두께
     fingers = [
@@ -441,7 +441,7 @@ function bodyGeometry(outfit = {}) {
     ...fingers.map(([w, a, b, c, r]) => [(x, y, z) => min(sd.cap(x, y, z, ...a, w, ...b, w * 0.97, r * 1.08, r), sd.cap(x, y, z, ...b, w * 0.97, ...c, w * 0.93, r, r * 0.86)), T.glove, 0]),
     [(x, y, z) => sd.cap(x, y, z, ...along(J.wri, SHORTS ? -0.012 : -0.055), 0, ...along(J.wri, 0.014), 0, (SHORTS ? 0.031 : 0.04) + gb, 0.03 + gb), T.glove], // 손목·토시
   ];
-  const hand = buildGeo(HP, 0.0065, [J.wri[0] - 0.09, J.tip[1] - 0.06, -0.075], [J.tip[0] + 0.05, J.wri[1] + 0.085, 0.06], 0.0052, (c, x, y, z) => {
+  const hand = buildGeo(HP, 0.0065, [J.wri[0] - 0.09, J.tip[1] - 0.06, -0.075], [J.tip[0] + 0.05, J.wri[1] + 0.085, 0.06], 0.006, (c, x, y, z) => {
     const u = tArm(x, y, J.wri, J.knu),
       n = hn(x, y, pc);
     if (u < -0.42) return T.cuff;
@@ -643,7 +643,7 @@ export function makeBody(rig, outfit) {
 export function makeHead(outfit = {}) {
   const K = { ...BASE, ...(outfit.colors || {}) },
     h = headParts(outfit.head || "snow", K),
-    g = buildGeo(h.parts, h.k, h.lo, h.hi, h.cell, h.paint, outfit.head === "full" ? 1 : 0),
+    g = buildGeo(h.parts, h.k, h.lo, h.hi, h.cell, h.paint, 0),
     n = g.translate(0, -0.016, 0).attributes.position.count,
     am = new Float32Array(n),
     rest = new Float32Array(n * 3);

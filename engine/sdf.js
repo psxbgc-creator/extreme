@@ -203,7 +203,8 @@ function cut(pos, nor, hex, shade, idx, col) {
   return out;
 }
 // f(x,y,z) < 0 이 안쪽. lo/hi: 범위, cell: 칸 크기, col(x,y,z): 색(hex) — 없으면 흰색. 오목한 곳은 조금 어둡게 굽는다.
-export function meshSDF(f, lo, hi, cell, col, fine = 1) {
+// tone(색,x,y,z): 흙때처럼 서서히 변하는 색. 경계 자르기가 끝난 뒤에 입혀서, 번진 색 때문에 면이 잘게 나뉘지 않게 한다
+export function meshSDF(f, lo, hi, cell, col, fine = 1, tone = null) {
   const nx = Math.ceil((hi[0] - lo[0]) / cell) + 1,
     ny = Math.ceil((hi[1] - lo[1]) / cell) + 1,
     nz = Math.ceil((hi[2] - lo[2]) / cell) + 1;
@@ -348,6 +349,7 @@ export function meshSDF(f, lo, hi, cell, col, fine = 1) {
     }
     I2 = cut(pos, N2, hex, S2, I2, col);
   }
+  if (tone) for (let v = 0; v < hex.length; v++) hex[v] = tone(hex[v], pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]);
   const n2 = pos.length / 3,
     colr = new Float32Array(n2 * 3);
   for (let v = 0; v < n2; v++) {
