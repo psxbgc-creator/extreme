@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const site = join(root, 'site');
-const all = ['bike', 'wing', 'kayak', 'board', 'buggy', 'roof']; // 게임 고르기 화면(hub/index.html)에 걸린 게임들
+const all = ['roof', 'board', 'kayak', 'wing', 'buggy', 'bike']; // 게임 고르기 화면(hub/index.html)에 걸린 게임들
 // 잠시 내릴 게임: node tools/site.mjs --skip roof,buggy  → 그 게임 폴더와 고르기 화면의 카드를 빼고 묶는다
 const skipArg = process.argv.indexOf('--skip');
 const skip = skipArg > 0 ? process.argv[skipArg + 1].split(',') : [];

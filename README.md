@@ -9,12 +9,12 @@ Play: https://extreme.neonprecinct.com
 
 | Game | Folder | In one line |
 |---|---|---|
+| Above the Clouds | `games/roof` | Road bike across skyscraper rooftops above a sunset sea of clouds. Jump the railing at each roof's end, chain jumps over small buildings, weave through obstacle roofs, fly off wooden kickers (with drone-style camera shots). Normal / Vivid look toggle |
 | Powder Rush | `games/board` | Snowboard or ski. Gate slalom, tree runs, big kickers (the camera orbits you in mid-air), and an avalanche sweeping in from the side |
 | Whitewater Kayak | `games/kayak` | Rapids, waterfalls and whirlpools down to a lakeside village |
 | Dawn Glide | `games/wing` | Wingsuit flying just above the ground, then a parachute landing in front of the finish gate |
 | Mud Rush | `games/buggy` | Off-road buggy. Mud bogs, rocks to crawl over, a cliff ridge, a broken-road jump. Flip or fall and it's over. Rainy-day mode |
 | Ridge Downhill | `games/bike` | Mountain bike down a ridge, jumping creeks and crossing log bridges and stepping stones |
-| Above the Clouds | `games/roof` | Road bike across skyscraper rooftops above a sunset sea of clouds. Jump the railing at each roof's end, chain jumps over small buildings, weave through obstacle roofs, fly off wooden kickers (with drone-style camera shots). Normal / Vivid look toggle |
 | Sled | `games/starter` | The smallest example. Copy it to start a new game |
 
 The game menu (`hub/`) lets you pick Korean, English or Japanese, and the choice carries into all six games. On first visit it follows the browser language (English unless the browser is Korean or Japanese).
