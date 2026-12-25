@@ -22,7 +22,6 @@ import {
   sectionAt,
   buildCourse,
   makeClouds,
-  collideRoof,
   CLOUD_DEEP,
 } from "./course.js";
 import { Bike } from "../../bike/src/bike.js";
@@ -94,7 +93,6 @@ const finish = makeFinish({ width: 11, height: 5, flags: 8 });
 }
 // 날렵한 도로 자전거 차림: 자주색 저지에 등번호, 검은 반바지, 흰 헬멧
 const bike = new Bike({
-  home: scene,
   frame: 0x20232a,
   slick: true,
   road: true,
@@ -117,7 +115,7 @@ const bike = new Bike({
       pants: 0x17181d,
       pants2: 0x8e1f33,
       helmet: 0xf4f1ea,
-            lens: 0x1a1d26,
+      lens: 0x1a1d26,
       lens2: 0xd8643a,
       glove: 0x1b1d22,
       cuff: 0x1b1d22,
@@ -311,7 +309,6 @@ function reset() {
     lastH: B.h,
     hinted: false,
   });
-  bike.standUp();
   cam.init = false;
   cam.hold = null;
   cam.cine = 0;
@@ -324,24 +321,12 @@ function toast(text, cls = "") {
   void e.offsetWidth;
   e.className = "hud show " + cls;
 }
-const _cv = new THREE.Vector3(),
-  _cb = new THREE.Vector3(),
-  crashHit = (p, r, n) => collideRoof(p, r, n, course.obstacles);
 function over(cause, fin) {
   if (G.mode !== "run") return;
   G.mode = fin ? "finish" : "over";
   G.cause = cause;
   G.endT = 0;
-  G.lastFloor = G.on || !G.B ? G.y : (roofAt(G.x, G.z) || G.B).h;
   if (!fin) {
-    // 사람은 달리던 힘으로 던져져 구르고, 자전거는 부딪힌 자리에서 쓰러진다
-    const v = Math.min(G.v0 || 0, G.on ? 13 : 26),
-      f = G.on ? 0.52 : 0.8;
-    bike.crash(
-      _cv.set(Math.sin(G.yaw) * v * f, (G.on ? 1.1 : 0) + (G.vy0 || 0) * 0.8, -Math.cos(G.yaw) * v * f),
-      _cb.set(Math.sin(G.yaw) * v * 0.34, (G.on ? 0.8 : 0) + (G.vy0 || 0) * 0.7, -Math.cos(G.yaw) * v * 0.34),
-      G.steer > 0 ? -1 : 1,
-    );
     thump(60, 0.7);
     cam.shake = 0.5;
     puff(14, G.x, G.y, G.z, 0, 1.5, 0, 3, 0.5);
@@ -397,8 +382,6 @@ function hitObstacles() {
   return false;
 }
 function physics(dt, brake, jump) {
-  G.v0 = G.v; // 부딪히기 직전 빠르기(넘어질 때 쓴다)
-  G.vy0 = G.on ? 0 : G.vy;
   const fx = Math.sin(G.yaw),
     fz = -Math.cos(G.yaw);
   const run = G.mode === "run";
@@ -584,25 +567,33 @@ function step(dtReal) {
     } else G.endT += dtR;
   } else if (G.mode === "over") {
     G.endT += dtR;
-    bike.crashStep(dtR, crashHit);
-    const P = bike.rag.P[0];
-    if (P.y < G.lastFloor - 2) G.fallen = true; // 옥상 밖으로 떨어졌다
-    G.x += (P.x - G.x) * Math.min(1, dtR * 6);
-    G.y = G.fallen ? P.y : G.lastFloor;
-    G.z += (P.z - G.z) * Math.min(1, dtR * 6);
-    G.v *= 1 - Math.min(1, dtR * 3);
-    G.steer *= 1 - Math.min(1, dtR * 4);
-    if (G.endT > (G.fallen ? 2.4 : 1.7) && !document.body.classList.contains("over")) showPanel();
+    if (G.fallen || !G.on) {
+      // 떨어진다: 구름 속으로
+      G.vy -= GR * dtR;
+      G.x += Math.sin(G.yaw) * G.v * dtR;
+      G.z += -Math.cos(G.yaw) * G.v * dtR;
+      G.y = Math.max(FLOOR + 1, G.y + G.vy * dtR);
+      G.pitch += dtR * 1.6;
+      G.roll += dtR * 0.9;
+      G.v *= 1 - dtR * 0.3;
+    } else {
+      // 옥상 위에서 넘어진다
+      G.v *= 1 - Math.min(1, dtR * 4);
+      G.x += Math.sin(G.yaw) * G.v * dtR;
+      G.z += -Math.cos(G.yaw) * G.v * dtR;
+      G.roll += (1.35 * Math.sign(G.roll || 1) - G.roll) * Math.min(1, dtR * 6);
+    }
+    if (G.endT > (G.fallen ? 2.4 : 1.4) && !document.body.classList.contains("over")) showPanel();
   }
   if (G.mode === "finish" && G.endT > 1.6 && !document.body.classList.contains("over")) showPanel();
   G.land *= 1 - Math.min(1, dtR * 5);
 
   // ── 자전거: 빠를 때는 몸을 낮게 숙인다
   const r = bike.root;
-  if (!bike.rag.on) r.position.set(G.x, G.y, G.z);
+  r.position.set(G.x, G.y, G.z);
   // 힘껏 밟을 때 자전거가 좌우로 살짝 흔들린다(페달에 맞춰)
-  const rock = G.on && G.mode === "run" && !brake ? Math.sin(bike.phi || 0) * 0.018 * clamp(G.v / 18, 0, 1) : 0;
-  if (!bike.rag.on) r.rotation.set(G.pitch, -G.yaw, G.roll + rock);
+  const rock = G.on && G.mode === "run" && !brake ? Math.sin(bike.phi || 0) * 0.055 * clamp(G.v / 18, 0, 1) : 0;
+  r.rotation.set(G.pitch, -G.yaw, G.roll + rock);
   bike.update(dt, {
     speed: G.v,
     steer: G.steer,
@@ -665,9 +656,8 @@ function step(dtReal) {
       if (inside(want.x, want.y, want.z) || inside(camera.position.x, camera.position.y, camera.position.z) || (cam.shot === 3 && G.vy < -1.5)) cam.shot = 0;
     }
     if (G.mode === "over" && G.fallen) {
-      // 난간 너머로 떨어지는 몸을 옥상 끝 위에서 내려다본다
-      const P = bike.rag.P[0];
-      want.set(P.x - cx * 2.6, Math.max(P.y + 7, G.lastFloor + 4.6), P.z - cz * 2.6);
+      if (!cam.hold) cam.hold = camera.position.clone();
+      want.copy(cam.hold);
     }
     if (!cam.init) {
       camera.position.copy(want);
@@ -681,12 +671,6 @@ function step(dtReal) {
     }
     const la = 8 + ([12, 7, 4, 0.5][cam.shot] - 8) * c;
     look.set(G.x + cx * la, G.y + 0.4 - [0.9, 0.9, 2.2, -0.6][cam.shot] * c, G.z + cz * la);
-    if (G.mode === "over") {
-      // 넘어진 뒤에는 몸을 본다
-      const P = bike.rag.P[0],
-        k = Math.min(1, G.endT * 2.5);
-      look.lerp(want.set(P.x, P.y, P.z), k * 0.85);
-    }
     camera.lookAt(look);
     camera.rotation.z += -G.steer * 0.04 * (1 - c) + Math.sin(G.t * 1.3) * 0.006 * (1 - c);
     const fov = 66 + clamp((G.v - 10) * 1.0, 0, 13) + c * 4;
@@ -824,6 +808,6 @@ function frame(now) {
   }
   requestAnimationFrame(frame);
 }
-window.__roof = { rag: bike.rag, crashHit, G, step, kit, start, reset, input, ground, roofAt, local, centerX, dcx, buildingAt, BUILDINGS, SECTIONS, course, camera, cam };
+window.__roof = { G, step, kit, start, reset, input, ground, roofAt, local, centerX, dcx, buildingAt, BUILDINGS, SECTIONS, course, camera, cam };
 requestAnimationFrame(frame);
 if (Q.has("start")) start();

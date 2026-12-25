@@ -18,7 +18,6 @@ import {
 } from "../../../engine/body.js";
 
 import { blockG } from "../../../engine/gear.js";
-import { makeTumble } from "../../../engine/ragdoll.js";
 // 바람에 물결치는 제비꼬리 깃발(가로 0.3, 끝으로 갈수록 크게 휜다)
 function flagG() {
   const g = new THREE.PlaneGeometry(0.3, 0.17, 14, 6),
@@ -559,24 +558,8 @@ export function makeBuggy() {
   const st0 = { steer: 0, sway: 0, bob: 0, brace: 0 };
   let spinA = 0;
 
-  // 뒤집혀 구를 때 땅에 닿는 자리: 바퀴 테, 지붕 네 모서리, 코, 엔진, 옆구리
-  const pts = [
-    [-0.44, 1.1, -0.36, 0.05],
-    [0.44, 1.1, -0.36, 0.05],
-    [-0.42, 1.08, 0.38, 0.05],
-    [0.42, 1.08, 0.38, 0.05],
-    [-0.25, 0.02, -1.5, 0.07],
-    [0.25, 0.02, -1.5, 0.07],
-    [-0.35, 0.3, 1.42, 0.07],
-    [0.35, 0.3, 1.42, 0.07],
-    [-0.55, -0.2, 0, 0.08],
-    [0.55, -0.2, 0, 0.08],
-  ];
-  for (const [x, z] of WHEELS) for (let i = 0; i < 7; i++) pts.push([x, MOUNT_Y - REST + 0.13 + Math.sin((i / 7) * 6.2832) * (WR - 0.08), z + Math.cos((i / 7) * 6.2832) * (WR - 0.08), 0.08]);
-  const fell = makeTumble(root, pts, [0, 0, 0], 0.95, 0.22, 0.6);
   return {
     root,
-    fell,
     car,
     // comp: 바퀴마다 서스펜션이 눌린 길이, steer: -1~1, v: 앞으로 가는 빠르기, lat: 옆으로 쏠리는 힘(-1~1), jolt: 위아래 충격
     update(dt, s) {

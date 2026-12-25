@@ -6,7 +6,6 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { lit, U } from "../../../engine/scenery.js";
 import { makeProps } from "./roofprops.js";
-import { pushBox, pushPost } from "../../../engine/ragdoll.js";
 
 export const FLOOR = -320; // 땅(숲)의 높이
 export const CLOUD_Y = -36; // 구름 바다 윗면
@@ -144,48 +143,6 @@ export function roofAt(x, z, pad = 0) {
     if (abs(L.along) <= B.len / 2 + pad && abs(L.side) <= B.w + pad) return B;
   }
   return null;
-}
-// 넘어진 몸·자전거와 세상의 부딪힘: 건물 몸통, 난간, 옥상 위 물건. 공 p(반지름 r)를 밖으로 밀어내고 n 에 면 방향을 적는다
-const _lp = new THREE.Vector3(),
-  _bc = new THREE.Vector3(),
-  _bh = new THREE.Vector3();
-export function collideRoof(p, r, n, obstacles) {
-  let hit = false;
-  const i0 = nearIndex(-p.z);
-  for (let j = max(0, i0 - 1); j <= min(BUILDINGS.length - 1, i0 + 1); j++) {
-    const B = BUILDINGS[j],
-      L = local(B, p.x, p.z);
-    if (abs(L.along) > B.len / 2 + 1 || abs(L.side) > B.w + 1 || p.y - r > B.h + 1.2) continue;
-    // 건물 좌표(side, y, along)에서 상자들과
-    _lp.set(L.side, p.y, L.along);
-    let h = false;
-    const box = (cx, cy, cz, hx, hy, hz) => {
-      if (pushBox(_lp, r, _bc.set(cx, cy, cz), _bh.set(hx, hy, hz), n)) h = true;
-    };
-    const top = roofHeight(B, L);
-    box(0, (top + FLOOR) / 2, 0, B.w + 0.3, (top - FLOOR) / 2, B.len / 2 + 0.3);
-    const ph = PAR_H + 0.07;
-    for (const sg of [-1, 1]) box(sg * (B.w - PAR_T / 2), B.h + ph / 2, 0, PAR_T / 2 + 0.05, ph / 2, B.len / 2);
-    if (B.gap > 0) {
-      const z = B.len / 2 - PAR_T / 2;
-      if (!B.ramp) box(0, B.h + ph / 2, z, B.w, ph / 2, PAR_T / 2 + 0.05);
-      else for (const sg of [-1, 1]) box((sg * (B.w + RAMP_W)) / 2, B.h + ph / 2, z, (B.w - RAMP_W) / 2, ph / 2, PAR_T / 2 + 0.05);
-    }
-    if (h) {
-      const cs = cos(B.th),
-        sn = sin(B.th),
-        nx = n.x * cs + n.z * sn,
-        nz = n.x * sn - n.z * cs;
-      n.set(nx, n.y, nz);
-      p.set(B.cx + _lp.z * sn + _lp.x * cs, _lp.y, -B.mid - _lp.z * cs + _lp.x * sn);
-      hit = true;
-    }
-  }
-  for (const o of obstacles) {
-    if (abs(o.z - p.z) > 2 || abs(o.x - p.x) > 2 || p.y < o.top - 3.5) continue;
-    if (pushPost(p, r, o.x, o.z, o.r, o.top, n)) hit = true;
-  }
-  return hit;
 }
 export const buildingAt = (s) => {
   const B = BUILDINGS[nearIndex(s)];

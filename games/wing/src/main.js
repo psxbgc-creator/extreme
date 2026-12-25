@@ -419,7 +419,6 @@ function newRun() {
   rec.runs = (rec.runs || 0) + 1;
   G.seed = Q.has("seed") ? +Q.get("seed") : (Math.random() * 1e9) | 0 || 1;
   course.reset(G.seed);
-  fly.fell.reset();
   place(START);
   Object.assign(G, {
     gauge: 0,
@@ -547,8 +546,6 @@ function whoosh(f, len) {
   s.stop(t + len + 0.05);
 }
 
-const _w = new THREE.Vector3(),
-  fallHit = (p, r, n) => course.collide(p, r, n);
 function die(kind) {
   if (G.mode === "title") {
     place(START);
@@ -557,12 +554,6 @@ function die(kind) {
   if (G.mode !== "run") return;
   G.mode = "dead";
   G.deadT = 0;
-  {
-    // 부딪힌 힘으로 튕겨 구른다(땅·나무·바위에 실제로 부딪힌다)
-    const v = Math.min(G.v, 40) * (kind === 1 ? 0.42 : 0.2) * (kind === 1 ? 1 : -1),
-      cg = Math.cos(G.gam);
-    fly.fell.start(_v.set(Math.sin(G.yaw) * cg * v, kind === 1 ? 4 : 1, -Math.cos(G.yaw) * cg * v), _w.set(-Math.cos(G.yaw) * 2.2, (Math.random() - 0.5) * 1.2, -Math.sin(G.yaw) * 2.2));
-  }
   G.cause =
     kind === 1
       ? "땅에 부딪혔다"
@@ -669,11 +660,12 @@ function step(dt) {
     // 떨어져 구른다
     G.deadT += dt;
     G.v *= 1 - dt * 2.5;
-    G.gam += (-0.1 - G.gam) * Math.min(1, dt * 2);
-    fly.fell.step(dt, fallHit);
-    G.x = fly.fell.pos.x;
-    G.y = fly.fell.pos.y;
-    G.z = fly.fell.pos.z;
+    G.gam += (-1.2 - G.gam) * Math.min(1, dt * 2);
+    const gy = ground(G.x, G.z) + 0.5;
+    G.x += Math.sin(G.yaw) * G.v * dt * 0.6;
+    G.z -= Math.cos(G.yaw) * G.v * dt * 0.6;
+    G.y = Math.max(gy, G.y - (6 + G.deadT * 20) * dt);
+    G.spin += dt * 7 * Math.max(0, 1 - G.deadT);
     if (G.deadT > 1.4 && !document.body.classList.contains("over"))
       showOver(false);
   } else if (G.mode === "chute" || G.mode === "land") {
@@ -924,7 +916,7 @@ function step(dt) {
   }
   // 몸 자세
   const r = fly.root;
-  if (!fly.fell.on) r.position.set(G.x, G.y, G.z);
+  r.position.set(G.x, G.y, G.z);
   const chute = G.mode === "chute" || G.mode === "land";
   if (chute) {
     G.chuteT += dt;
@@ -949,7 +941,7 @@ function step(dt) {
     fly.lines.material.opacity = 0.75 * (1 - fe * 0.6);
     fly.lines.scale.copy(fly.canopy.scale);
   }
-  if (!fly.fell.on) r.rotation.set(
+  r.rotation.set(
     chute ? G.pit : G.gam + (G.mode === "dead" ? G.spin : 0),
     -G.yaw,
     -G.roll -
@@ -1011,7 +1003,6 @@ function step(dt) {
     G.z + fz * cg * 26,
   );
   if (G.mode === "land") camera.lookAt(G.x, G.y + 1.6, G.z);
-  if (G.mode === "dead") camera.lookAt(G.x, G.y + 0.4, G.z); // 구르는 몸을 본다
   const fov =
     (port ? 86 : 70) +
     clamp((G.v - 45) * 0.45, -6, 14) +

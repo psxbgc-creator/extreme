@@ -1,7 +1,6 @@
 // 윙슈트를 입은 사람: 엎드려 팔다리를 벌린 한 자세를 거리 함수로 빚는다(머리가 -z, 등이 +y). 팔과 몸통 사이, 다리 사이에 날개 천.
 import * as THREE from "three";
 import { makeHead, orient } from "../../../engine/body.js";
-import { makeTumble } from "../../../engine/ragdoll.js";
 import { lit, rim } from "../../../engine/scenery.js";
 import { sd, meshSDF } from "../../../engine/sdf.js";
 
@@ -456,28 +455,5 @@ export function makeFlyer() {
   hd.scale.setScalar(0.98);
   orient(hd, new THREE.Vector3(0, 0.045, -0.5), new THREE.Vector3(0, 0.045 + 0.8, -0.5 - 0.6), new THREE.Vector3(0, 0.6, 0.8));
   mesh.add(hd);
-  const T = 1.22,
-    fell = makeTumble(
-      root,
-      [
-        [0, 0.17, -0.74, 0.2],
-        [0, 0, -0.42, 0.2],
-        [0, 0, 0.05, 0.19],
-        [0, 0.02, 0.45, 0.17],
-        [0.62, -0.06, -0.26, 0.09],
-        [-0.62, -0.06, -0.26, 0.09],
-        [1.02, -0.12, 0, 0.06],
-        [-1.02, -0.12, 0, 0.06],
-        [0.28, 0.08, 0.86, 0.11],
-        [-0.28, 0.08, 0.86, 0.11],
-        [0.48, 0.2, 1.42, 0.08],
-        [-0.48, 0.2, 1.42, 0.08],
-        [0, 0.2, 0.0, 0.1],
-      ].map(([x, y, z, r]) => [x * T, y * T, z * T, r * T]),
-      [0, 0, 0.1],
-      0.75,
-      0.25,
-      0.5,
-    );
-  return { root, mesh, fell, chute, canopy, lines, slider, lamps, strobe };
+  return { root, mesh, chute, canopy, lines, slider, lamps, strobe };
 }

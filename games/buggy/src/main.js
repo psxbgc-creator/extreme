@@ -22,7 +22,6 @@ import {
   sectionAt,
   buildCourse,
 } from "./course.js";
-import { pushGround, pushPost } from "../../../engine/ragdoll.js";
 import { makeBuggy, WHEELS, WR, MOUNT_Y, REST } from "./buggy.js";
 
 const $ = (id) => document.getElementById(id);
@@ -511,7 +510,6 @@ function reset(s0) {
     tipMax: 0,
     muddy: 0,
   });
-  buggy.fell.reset();
   G.comp.fill(0.13);
   G.cprev.fill(0.13);
   for (const t of tracks) {
@@ -531,24 +529,12 @@ function toast(text, cls = "") {
   void e.offsetWidth;
   e.className = "hud show " + cls;
 }
-const _cv = new THREE.Vector3(),
-  _cw = new THREE.Vector3();
-const crashHit = (p, r, n) => {
-  let hit = pushGround(p, r, ground, n);
-  for (const o of course.obstacles) if (Math.abs(o.z - p.z) < 4 && pushPost(p, r, o.x, o.z, o.r, ground(o.x, o.z) + o.r * 1.75, n)) hit = true;
-  return hit;
-};
 function over(cause, fin) {
   if (G.mode !== "run") return;
   G.mode = fin ? "finish" : "over";
   G.cause = cause;
   G.endT = 0;
   if (!fin) {
-    // 이제부터 차는 굳은 물체로 구른다: 돌던 힘과 달리던 힘을 그대로 이어받는다
-    _cv.set(1, 0, 0).applyQuaternion(buggy.root.quaternion).multiplyScalar(G.wp || 0);
-    _cw.set(0, 0, 1).applyQuaternion(buggy.root.quaternion).multiplyScalar(G.wr || 0);
-    buggy.fell.start(new THREE.Vector3(G.vx, G.vy, G.vz), _cw.add(_cv));
-    G.lastBump = -1;
     thump(55, 0.8);
     cam.shake = 0.7;
     const m = G.mud > 0.4;
@@ -982,20 +968,48 @@ function step(dtReal) {
   } else if (G.mode === "over") {
     // 끝난 뒤: 구르다 멈춘다
     G.endT += dt;
-    const F = buggy.fell,
-      vy0 = F.vel.y;
-    F.step(dt, crashHit, GR);
-    if (vy0 < -4 && F.vel.y > vy0 + 2.5 && G.endT - (G.lastBump || -1) > 0.25) {
-      G.lastBump = G.endT;
-      thump(60, 0.5);
-      cam.shake = 0.4;
-      plume(14, G.mud > 0.4 ? MUDW : WX.on ? WATER : DUST, G.x, G.y - 0.6, G.z, 0, 2.5, 0, 6, 0.7, 3, 1.2);
+    G.vy -= GR * dt;
+    G.x += G.vx * dt;
+    G.z += G.vz * dt;
+    G.y += G.vy * dt;
+    const rest = G.flip ? 0.95 : REST_Y,
+      hg = ground(G.x, G.z) + rest;
+    let on = false;
+    if (G.y <= hg) {
+      on = true;
+      if (G.vy < -4) {
+        thump(60, 0.5);
+        cam.shake = 0.4;
+        plume(
+          14,
+          G.mud > 0.4 ? MUDW : WX.on ? WATER : DUST,
+          G.x,
+          G.y - 0.6,
+          G.z,
+          0,
+          2.5,
+          0,
+          6,
+          0.7,
+          3,
+          1.2,
+        );
+        G.vy *= -0.22;
+        if (!G.flip) G.flip = 1;
+      } else G.vy = 0;
+      G.y = hg;
+      const k = 1 - Math.min(1, dt * 3.5);
+      G.vx *= k;
+      G.vz *= k;
     }
-    G.x = F.pos.x;
-    G.y = F.pos.y;
-    G.z = F.pos.z;
-    G.vx = F.vel.x;
-    G.vz = F.vel.z;
+    if (on) {
+      const tr = G.flip === 1 ? Math.sign(G.roll || 1) * Math.PI : 0,
+        tpp = G.flip === 2 ? Math.sign(G.pitch || 1) * Math.PI : 0;
+      G.wr = (tr - G.roll) * 4;
+      G.wp = (tpp - G.pitch) * 4;
+    }
+    G.roll += G.wr * dt;
+    G.pitch += G.wp * dt;
     G.comp.fill(0);
     G.hit.fill(0);
     sp = Math.hypot(G.vx, G.vz);
@@ -1012,10 +1026,8 @@ function step(dtReal) {
   }
 
   // ── 차 그리기
-  if (!buggy.fell.on) {
-    buggy.root.position.set(G.x, G.y, G.z);
-    buggy.root.rotation.set(G.pitch, -G.yaw, G.roll);
-  }
+  buggy.root.position.set(G.x, G.y, G.z);
+  buggy.root.rotation.set(G.pitch, -G.yaw, G.roll);
   const fx = Math.sin(G.yaw),
     fz = -Math.cos(G.yaw),
     rx = Math.cos(G.yaw),

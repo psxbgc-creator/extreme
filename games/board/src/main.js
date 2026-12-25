@@ -17,7 +17,6 @@ import {
   buildCourse,
 } from "./course.js";
 import { makeRider } from "./rider.js";
-import { pushGround, pushPost } from "../../../engine/ragdoll.js";
 
 const $ = (id) => document.getElementById(id);
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -160,7 +159,7 @@ if (!KINDS[kind]) kind = "board";
 function setKind(k) {
   kind = k;
   if (!riders[k]) {
-    riders[k] = makeRider(k, scene);
+    riders[k] = makeRider(k);
     riders[k].root.scale.setScalar(1.0);
     scene.add(riders[k].root);
   }
@@ -452,8 +451,6 @@ function reset(s0) {
     sl.warnT = 0;
     sl.update(-1, G.s);
   }
-  for (const k in riders) riders[k].rag.reset();
-  G.v0 = 0;
   for (const o of course.obstacles) o.hit = false;
   for (const g of course.gates) g.hit = g.s < G.s;
   for (let i = 0; i < TRAIL * 2; i++) trailP.set([G.x, G.y - 5, -G.s], i * 3);
@@ -471,16 +468,6 @@ function toast(text, cls = "") {
   void e.offsetWidth;
   e.className = "hud show " + cls;
 }
-const _cv = new THREE.Vector3();
-// 넘어진 몸이 부딪히는 것: 눈밭, 나무, 바위
-const crashHit = (p, r, n) => {
-  let hit = pushGround(p, r, ground, n);
-  for (const o of course.obstacles) {
-    if (Math.abs(o.z - p.z) > 4 || Math.abs(o.x - p.x) > 4) continue;
-    if (pushPost(p, r, o.x, o.z, o.r, ground(o.x, o.z) + (o.h || 3), n)) hit = true;
-  }
-  return hit;
-};
 function over(cause, fin) {
   if (G.mode !== "run") return;
   G.mode = fin ? "finish" : "over";
@@ -488,11 +475,6 @@ function over(cause, fin) {
   G.endT = 0;
   G.slow = 1;
   G.bullet = null;
-  if (!fin && cause !== "눈에 묻혔다") {
-    const v = Math.min(Math.max(G.v, G.v0 || 0), 17),
-      kb = G.kb ? 0.38 : 0.6;
-    rider.rag.start(_cv.set(Math.sin(G.yaw) * v * kb, Math.max(G.vy, -8) * 0.5 + 1.5, -Math.cos(G.yaw) * v * kb), 0.8);
-  }
   if (!fin) {
     thump(55, 0.7);
     plume(50, G.x, G.y + 0.5, -G.s, 0, 3.5, -G.v * 0.25, 10, 0.7, 3.8, 1.4);
@@ -787,7 +769,6 @@ function step(dtReal) {
           nz = (-G.s - o.z) / (d || 1);
         G.x = o.x + nx * (o.r + 0.7);
         G.s = -(o.z + nz * (o.r + 0.7));
-        G.v0 = G.v;
         G.kb = { nx, nz, v: Math.min(5, 1.5 + G.v * 0.15) };
         return over(o.kind === "tree" ? "나무에 부딪혔다" : "바위에 부딪혔다");
       }
@@ -865,13 +846,7 @@ function step(dtReal) {
       G.s += G.v * dtReal;
       G.y = ground(G.x, -G.s);
     } else {
-      if (rider.rag.on) {
-        rider.rag.step(dtReal, crashHit);
-        const P = rider.rag.P[0],
-          k = Math.min(1, dtReal * 7);
-        G.x += (P.x - G.x) * k;
-        G.s += (-P.z - G.s) * k;
-      } else if (G.kb) {
+      if (G.kb) {
         // 튕겨 나와 미끄러지다 멈춘다
         G.x += G.kb.nx * G.kb.v * dtReal;
         G.s -= G.kb.nz * G.kb.v * dtReal;
@@ -900,7 +875,7 @@ function step(dtReal) {
   const z = -G.s,
     gy = ground(G.x, z),
     sp = clamp(G.v / 30, 0, 1.2);
-  if (rider && !rider.rag.on) {
+  if (rider) {
     const R = rider,
       fwd = ground(G.x, z - 1) - gy,
       rgt = ground(G.x + 1, z) - gy,
@@ -1187,7 +1162,6 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 window.__board = {
-  crashHit,
   rider: () => rider,
   G,
   step,

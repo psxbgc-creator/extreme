@@ -1,7 +1,6 @@
 // 윙슈트 코스: 산꼭대기에서 호숫가 마을까지 이어지는 긴 골짜기. 높이 함수 하나(ground)를 물리와 화면이 같이 쓴다.
 // 구간(판마다 배치가 바뀜): 0 급경사 · 1 고개(옆에 낮은 틈) · 2 협곡 · 3 바위기둥 숲 · 4 바위 문. 마지막은 평평한 마을(착지).
 import * as THREE from "three";
-import { pushGround, pushPost } from "../../../engine/ragdoll.js";
 import { lit, U, rockHook, groundDetail } from "../../../engine/scenery.js";
 import { spruce, boulder } from "../../../engine/props.js";
 import { waterMaterial, makeVillage } from "../../../engine/extras.js";
@@ -807,51 +806,6 @@ export class Course {
     }
     ch.rock.count = nr;
     ch.rock.instanceMatrix.needsUpdate = true;
-  }
-  // 떨어진 몸이 부딪히는 것: 땅, 나무 줄기, 바위, 바위기둥, 바위 문
-  collide(p, r, n) {
-    let hit = pushGround(p, r, ground, n);
-    const c = Math.floor(-p.z / L);
-    for (let i = c - 1; i <= c + 1; i++) {
-      const ch = this.chunks.get(i);
-      if (!ch) continue;
-      const a = ch.col;
-      for (let k = 0; k < a.length; k += 6) {
-        const dx = p.x - a[k],
-          dz = p.z - a[k + 2];
-        if (dx > 14 || dx < -14 || dz > 14 || dz < -14) continue;
-        if (a[k + 5] === 0) {
-          if (pushPost(p, r, a[k], a[k + 2], 0.42, a[k + 1] + a[k + 3], n)) hit = true;
-        } else {
-          const cy = a[k + 1] + a[k + 4] * 0.35,
-            dy = p.y - cy,
-            d = Math.hypot(dx, dy, dz) || 1e-5,
-            R = a[k + 4] + r;
-          if (d < R) (n.set(dx / d, dy / d, dz / d), p.addScaledVector(n, R - d), (hit = true));
-        }
-      }
-    }
-    const S = secAt(-p.z);
-    if (S) {
-      for (const row of S.rows)
-        if (Math.abs(row.s + p.z) < 30)
-          for (const k of row.sp) {
-            const f = Math.min(1, Math.max(0, (p.y - k.y) / k.h));
-            if (pushPost(p, r, k.x, k.z, k.r * (1.08 - 0.62 * f), k.y + k.h, n)) hit = true;
-          }
-      if (S.type === 4) {
-        const ds = (p.x - S.wx) * S.ux + (p.z - S.wz) * S.uz,
-          dl = (p.x - S.wx) * S.rx + (p.z - S.wz) * S.rz,
-          e = 9.5 + r - Math.abs(ds);
-        if (e > 0 && Math.abs(dl) < 118 && !(Math.abs(dl - S.od) < S.ow && p.y - S.wy < S.oh)) {
-          const g = ds < 0 ? -1 : 1;
-          n.set(S.ux * g, 0, S.uz * g);
-          p.addScaledVector(n, e);
-          hit = true;
-        }
-      }
-    }
-    return hit;
   }
   reset(seed) {
     resetSections(seed);
